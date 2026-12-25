@@ -1,8 +1,9 @@
 package dev.blizzardmod.crosshair;
 
-import dev.blizzardmod.gui.PercentSlider;
 import dev.blizzardmod.gui.Theme;
 import dev.blizzardmod.gui.TileButton;
+import dev.blizzardmod.gui.ToggleSwitch;
+import dev.blizzardmod.gui.ValueSlider;
 import java.util.OptionalInt;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
@@ -14,13 +15,15 @@ import net.minecraft.client.gui.layouts.LayoutSettings;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.network.chat.Component;
 
-/** The crosshair's options: shape, color and opacity. */
+/** The crosshair's options: shape, color, opacity and outline. */
 final class CrosshairSettings {
-    private static final int SHAPE_COLUMNS = 7;
-    private static final int SHAPE_TILE = 25;
+    private static final int SHAPE_COLUMNS = 8;
+    private static final int SHAPE_TILE = 21;
     private static final int SPRITE = 15;
-    private static final int COLOR_TILE = 18;
+    private static final int COLOR_TILE = 16;
     private static final int GAP = 3;
+    private static final int OUTLINE_SWITCH = 82;
+    private static final int OUTLINE_GAP = 14;
 
     private final CrosshairModule module;
     private final Font font;
@@ -64,8 +67,12 @@ final class CrosshairSettings {
                     (graphics, x, y) -> {
                         graphics.fill(x + 3, y + 3, x + COLOR_TILE - 3, y + COLOR_TILE - 3,
                                 0xFF000000 | module.rgb(color));
-                        if (color == CrosshairColor.CUSTOM) {
-                            graphics.text(font, "#", x + 6, y + 5, contrast(module.customRgb()), false);
+                        if (color == CrosshairColor.VANILLA) {
+                            // Half black, as it depends on the background.
+                            graphics.fill(x + COLOR_TILE / 2, y + 3, x + COLOR_TILE - 3, y + COLOR_TILE - 3,
+                                    0xFF000000);
+                        } else if (color == CrosshairColor.CUSTOM) {
+                            graphics.text(font, "#", x + 5, y + 4, contrast(module.customRgb()), false);
                         }
                     }));
         }
@@ -79,8 +86,15 @@ final class CrosshairSettings {
         // Set after the initial value, so that opening the screen does not select the custom color.
         htmlBox.setResponder(this::onHtmlTyped);
 
-        content.addChild(new PercentSlider(width, Component.translatable("blizzardmod.crosshair.opacity"),
-                CrosshairModule.MIN_OPACITY, module.opacity(), module::setOpacity));
+        content.addChild(new ValueSlider(width, Component.translatable("blizzardmod.crosshair.opacity"),
+                CrosshairModule.MIN_OPACITY, CrosshairModule.MAX_OPACITY, "%", module.opacity(), module::setOpacity));
+
+        LinearLayout outline = content.addChild(LinearLayout.horizontal().spacing(OUTLINE_GAP));
+        outline.addChild(new ToggleSwitch(OUTLINE_SWITCH, Component.translatable("blizzardmod.crosshair.outline"),
+                module::outline, module::setOutline), LayoutSettings::alignVerticallyMiddle);
+        outline.addChild(new ValueSlider(width - OUTLINE_SWITCH - OUTLINE_GAP,
+                Component.translatable("blizzardmod.crosshair.thickness"), CrosshairModule.MIN_THICKNESS,
+                CrosshairModule.MAX_THICKNESS, " px", module.outlineThickness(), module::setOutlineThickness));
 
         updateLabels();
         return content;

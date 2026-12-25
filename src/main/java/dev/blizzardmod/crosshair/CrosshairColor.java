@@ -4,9 +4,12 @@ import java.util.Locale;
 import java.util.OptionalInt;
 import net.minecraft.network.chat.Component;
 
-/** Valorant's crosshair colors, plus CUSTOM, whose value is kept in CrosshairModule. */
+/**
+ * VANILLA inverts what is behind the crosshair, as the game does. The rest are Valorant's crosshair colors,
+ * plus CUSTOM, whose value is kept in CrosshairModule.
+ */
 public enum CrosshairColor {
-    WHITE(0xFFFFFF), GREEN(0x00FF00), YELLOW_GREEN(0x7FFF00), GREEN_YELLOW(0xDFFF00),
+    VANILLA(0xFFFFFF), WHITE(0xFFFFFF), GREEN(0x00FF00), YELLOW_GREEN(0x7FFF00), GREEN_YELLOW(0xDFFF00),
     YELLOW(0xFFFF00), CYAN(0x00FFFF), PINK(0xFF00FF), RED(0xFF0000), CUSTOM(0xFFFFFF);
 
     private final String id = name().toLowerCase(Locale.ROOT);

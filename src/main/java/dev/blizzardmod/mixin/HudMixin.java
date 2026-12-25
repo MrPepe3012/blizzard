@@ -25,6 +25,6 @@ public abstract class HudMixin {
             original.call(graphics, pipeline, sprite, x, y, width, height);
             return;
         }
-        Modules.CROSSHAIR.draw(graphics, Modules.CROSSHAIR.shape(), x, y, width, height);
+        Modules.CROSSHAIR.drawInGame(graphics, x, y, width, height);
     }
 }

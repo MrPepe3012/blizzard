@@ -7,8 +7,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 
-/** A slider for a whole percentage between min and 100. */
-public final class PercentSlider extends AbstractSliderButton {
+/** A slider for a whole number between min and max, shown with its unit. */
+public final class ValueSlider extends AbstractSliderButton {
     private static final int HEIGHT = 20;
     private static final int TRACK_Y = 14;
     private static final int KNOB_WIDTH = 4;
@@ -16,28 +16,32 @@ public final class PercentSlider extends AbstractSliderButton {
 
     private final Component name;
     private final int min;
+    private final int max;
+    private final String unit;
     private final IntConsumer setter;
 
-    public PercentSlider(int width, Component name, int min, int initial, IntConsumer setter) {
-        super(0, 0, width, HEIGHT, Component.empty(), (initial - min) / (double) (100 - min));
+    public ValueSlider(int width, Component name, int min, int max, String unit, int initial, IntConsumer setter) {
+        super(0, 0, width, HEIGHT, Component.empty(), (initial - min) / (double) (max - min));
         this.name = name;
         this.min = min;
+        this.max = max;
+        this.unit = unit;
         this.setter = setter;
         updateMessage();
     }
 
-    private int percent() {
-        return min + (int) Math.round(value * (100 - min));
+    private int number() {
+        return min + (int) Math.round(value * (max - min));
     }
 
     @Override
     protected void updateMessage() {
-        setMessage(Component.empty().append(name).append(": " + percent() + "%"));
+        setMessage(Component.empty().append(name).append(": " + number() + unit));
     }
 
     @Override
     protected void applyValue() {
-        setter.accept(percent());
+        setter.accept(number());
     }
 
     @Override
@@ -45,9 +49,9 @@ public final class PercentSlider extends AbstractSliderButton {
         Font font = Minecraft.getInstance().font;
         int x = getX();
         int y = getY();
-        String percent = percent() + "%";
+        String text = number() + unit;
         graphics.text(font, name, x, y, Theme.TEXT_DIM, true);
-        graphics.text(font, percent, x + width - font.width(percent), y, Theme.TEXT, true);
+        graphics.text(font, text, x + width - font.width(text), y, Theme.TEXT, true);
 
         int knobX = x + (int) Math.round(value * (width - KNOB_WIDTH));
         graphics.fill(x, y + TRACK_Y, x + width, y + TRACK_Y + 2, Theme.BORDER);

@@ -19,7 +19,7 @@ public final class HubScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 104;
     private static final int PADDING = 8;
     private static final int PANEL_WIDTH = SIDEBAR_WIDTH + PADDING + CONTENT_WIDTH + PADDING;
-    private static final int PANEL_HEIGHT = 172;
+    private static final int PANEL_HEIGHT = 188;
     private static final int HEADER_HEIGHT = 22;
     private static final int TAB_HEIGHT = 22;
 
