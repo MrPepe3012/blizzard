@@ -2,16 +2,16 @@ package dev.blizzardmod.core;
 
 import com.google.gson.JsonObject;
 import dev.blizzardmod.BlizzardMod;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.layouts.Layout;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 /**
- * One utility in the hub. A module with id "foo" uses the lang keys blizzardmod.module.foo and
- * blizzardmod.module.foo.description, and the icon textures/gui/sprites/module/foo.png.
- * Subclasses override read, write and the settings methods when they have options of their own.
+ * One utility in the hub. A module with id "foo" uses the lang key blizzardmod.module.foo and the
+ * 15x15 icon textures/gui/sprites/module/foo.png. Subclasses read and write their own options.
  */
-public class Module {
+public abstract class Module {
     private final String id;
     private boolean enabled;
 
@@ -28,10 +28,6 @@ public class Module {
         return Component.translatable("blizzardmod.module." + id);
     }
 
-    public final Component description() {
-        return Component.translatable("blizzardmod.module." + id + ".description");
-    }
-
     public final Identifier icon() {
         return BlizzardMod.id("module/" + id);
     }
@@ -40,7 +36,7 @@ public class Module {
         return enabled;
     }
 
-    final void setEnabled(boolean enabled) {
+    public final void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
 
@@ -48,13 +44,8 @@ public class Module {
     public void initialize() {
     }
 
-    public boolean hasSettings() {
-        return false;
-    }
-
-    public Screen createSettingsScreen(Screen parent) {
-        return parent;
-    }
+    /** The controls shown in the menu when this module is selected. */
+    public abstract Layout createOptions(Font font, int width);
 
     protected void read(JsonObject saved) {
     }

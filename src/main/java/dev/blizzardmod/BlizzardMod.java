@@ -16,7 +16,9 @@ public final class BlizzardMod implements ClientModInitializer {
     public static final String ID = "blizzardmod";
     public static final Logger LOGGER = LoggerFactory.getLogger("BlizzardMod");
 
-    public static final KeyMapping.Category KEY_CATEGORY = KeyMapping.Category.register(id("main"));
+    /** The mod's only key: everything else is an option in the menu it opens. */
+    public static final KeyMapping OPEN_KEY = new KeyMapping("key.blizzardmod.menu", InputConstants.KEY_HOME,
+            KeyMapping.Category.register(id("main")));
 
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(ID, path);
@@ -27,10 +29,9 @@ public final class BlizzardMod implements ClientModInitializer {
         Modules.load();
         Modules.ALL.forEach(Module::initialize);
 
-        KeyMapping openHub = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.blizzardmod.open", InputConstants.KEY_RSHIFT, KEY_CATEGORY));
+        KeyMappingHelper.registerKeyMapping(OPEN_KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (openHub.consumeClick()) {
+            while (OPEN_KEY.consumeClick()) {
                 client.gui.setScreen(new HubScreen(null));
             }
         });

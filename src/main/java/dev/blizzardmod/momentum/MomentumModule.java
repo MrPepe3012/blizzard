@@ -1,20 +1,19 @@
 package dev.blizzardmod.momentum;
 
 import com.google.gson.JsonObject;
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzardmod.BlizzardMod;
 import dev.blizzardmod.core.Module;
-import dev.blizzardmod.core.Modules;
+import dev.blizzardmod.gui.ToggleSwitch;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.layouts.Layout;
+import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -41,47 +40,11 @@ public final class MomentumModule extends Module {
         super("momentum", true);
     }
 
-    public boolean underCrosshair() {
-        return underCrosshair;
-    }
-
-    public void setUnderCrosshair(boolean underCrosshair) {
-        this.underCrosshair = underCrosshair;
-    }
-
-    public boolean showJump() {
-        return showJump;
-    }
-
-    public void setShowJump(boolean showJump) {
-        this.showJump = showJump;
-    }
-
     @Override
     public void initialize() {
-        KeyMapping positionKey = key("key.blizzardmod.momentum.position", InputConstants.KEY_M);
-        KeyMapping jumpKey = key("key.blizzardmod.momentum.jump", InputConstants.KEY_COMMA);
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (positionKey.consumeClick()) {
-                if (enabled()) {
-                    underCrosshair = !underCrosshair;
-                    Modules.save();
-                }
-            }
-            while (jumpKey.consumeClick()) {
-                if (enabled()) {
-                    showJump = !showJump;
-                    Modules.save();
-                }
-            }
-            tick(client.player);
-        });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client.player));
         HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, BlizzardMod.id("momentum"),
                 (graphics, deltaTracker) -> draw(graphics));
-    }
-
-    private static KeyMapping key(String name, int defaultKey) {
-        return KeyMappingHelper.registerKeyMapping(new KeyMapping(name, defaultKey, BlizzardMod.KEY_CATEGORY));
     }
 
     private void tick(LocalPlayer player) {
@@ -175,13 +138,13 @@ public final class MomentumModule extends Module {
     }
 
     @Override
-    public boolean hasSettings() {
-        return true;
-    }
-
-    @Override
-    public Screen createSettingsScreen(Screen parent) {
-        return new MomentumScreen(parent, this);
+    public Layout createOptions(Font font, int width) {
+        LinearLayout options = LinearLayout.vertical().spacing(4);
+        options.addChild(new ToggleSwitch(width, Component.translatable("blizzardmod.momentum.under_crosshair"),
+                () -> underCrosshair, value -> underCrosshair = value));
+        options.addChild(new ToggleSwitch(width, Component.translatable("blizzardmod.momentum.jump"),
+                () -> showJump, value -> showJump = value));
+        return options;
     }
 
     @Override

@@ -15,11 +15,6 @@ public final class TileButton extends AbstractButton {
         void draw(GuiGraphicsExtractor graphics, int x, int y);
     }
 
-    private static final int BACKGROUND = 0xC0202830;
-    private static final int BACKGROUND_HOVERED = 0xC0485868;
-    private static final int BORDER = 0xFF606870;
-    private static final int BORDER_SELECTED = 0xFF55FFFF;
-
     private final BooleanSupplier selected;
     private final Runnable onPress;
     private final Picture picture;
@@ -42,11 +37,10 @@ public final class TileButton extends AbstractButton {
     protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         int x = getX();
         int y = getY();
-        graphics.fill(x, y, x + width, y + height, isHoveredOrFocused() ? BACKGROUND_HOVERED : BACKGROUND);
+        Theme.box(graphics, x, y, width, height, isHoveredOrFocused() ? Theme.CONTROL_HOVERED : Theme.CONTROL);
         picture.draw(graphics, x, y);
-        graphics.outline(x, y, width, height, selected.getAsBoolean() ? BORDER_SELECTED : BORDER);
         if (selected.getAsBoolean()) {
-            graphics.outline(x + 1, y + 1, width - 2, height - 2, BORDER_SELECTED);
+            graphics.outline(x, y, width, height, Theme.ACCENT);
         }
     }
 

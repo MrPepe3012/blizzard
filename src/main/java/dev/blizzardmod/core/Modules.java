@@ -49,11 +49,6 @@ public final class Modules {
         }
     }
 
-    public static void setEnabled(Module module, boolean enabled) {
-        module.setEnabled(enabled);
-        save();
-    }
-
     public static void save() {
         JsonObject root = new JsonObject();
         for (Module module : ALL) {
