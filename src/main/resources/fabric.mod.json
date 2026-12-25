@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "id": "blizzardmod",
+  "id": "blizzard",
   "version": "${version}",
-  "name": "BlizzardMod",
+  "name": "Blizzard",
   "description": "A hub of small client utilities, each with its own on/off switch.",
-  "icon": "assets/blizzardmod/icon.png",
+  "icon": "assets/blizzard/icon.png",
   "environment": "client",
   "entrypoints": {
-    "client": ["dev.blizzardmod.BlizzardMod"],
-    "modmenu": ["dev.blizzardmod.gui.ModMenuIntegration"]
+    "client": ["dev.blizzard.Blizzard"],
+    "modmenu": ["dev.blizzard.gui.ModMenuIntegration"]
   },
-  "mixins": ["blizzardmod.mixins.json"],
+  "mixins": ["blizzard.mixins.json"],
   "depends": {
     "fabricloader": ">=0.18.4",
     "minecraft": "~26.3",
