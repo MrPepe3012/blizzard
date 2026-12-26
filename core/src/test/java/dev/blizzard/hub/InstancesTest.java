@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -144,5 +145,25 @@ class InstancesTest {
         Files.write(gameDir.resolve("config/blizzard-instance.json"), new byte[] {(byte) 0xFF});
         Files.createDirectories(temp.resolve("a/instance.cfg"));
         assertEquals("a", instances.connect(gameDir, 5023).name);
+    }
+
+    @Test
+    void listsAndRemovesInstances() throws IOException {
+        InstanceRecord one = instances.connect(gameDir("uno", null), 5023);
+        InstanceRecord two = instances.connect(gameDir("Dos", null), 5023);
+        Files.writeString(temp.resolve("hub/instances/dañado.json"), "{");
+        Files.writeString(temp.resolve("hub/instances/vacío.json"), "{}");
+        assertEquals(List.of("Dos", "uno"), instances.list().stream().map(known -> known.name).toList());
+        instances.remove(one);
+        assertEquals(List.of(two.id), instances.list().stream().map(known -> known.id).toList());
+        assertTrue(instances.find(temp.resolve("uno/minecraft")).isEmpty());
+        assertTrue(Files.exists(temp.resolve("uno/minecraft")));
+        instances.remove(one);
+    }
+
+    @Test
+    void namesTheFolderOfTheOfficialLauncher() throws IOException {
+        assertEquals("Minecraft", instances.connect(
+                Files.createDirectories(temp.resolve("AppData/Roaming/.minecraft")), 5023).name);
     }
 }

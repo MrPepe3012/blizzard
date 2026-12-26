@@ -7,9 +7,13 @@ import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -59,6 +63,32 @@ public final class Instances {
         String id = readId(dir);
         InstanceRecord record = id == null ? null : read(id);
         return record == null || isCopy(id, record, dir) ? Optional.empty() : Optional.of(record);
+    }
+
+    /** Every instance, by name. */
+    public List<InstanceRecord> list() throws IOException {
+        List<InstanceRecord> records = new ArrayList<>();
+        if (!Files.isDirectory(folder.instances())) {
+            return records;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder.instances(), "*.json")) {
+            for (Path file : files) {
+                InstanceRecord record = read(file.getFileName().toString().replaceFirst("\\.json$", ""));
+                if (record != null && record.id != null && record.path != null && record.name != null) {
+                    records.add(record);
+                }
+            }
+        }
+        records.sort(Comparator.comparing(record -> record.name, String.CASE_INSENSITIVE_ORDER));
+        return records;
+    }
+
+    /** Forgets an instance, which stays as it is. If its game has the mod, it comes back when it is opened. */
+    public void remove(InstanceRecord known) throws IOException {
+        folder.locked(() -> {
+            Files.deleteIfExists(file(known.id));
+            return null;
+        });
     }
 
     /** Changes the saved record, which another program may have changed since this one was read. */
@@ -143,6 +173,9 @@ public final class Instances {
             }
         }
         String folder = gameDir.getFileName().toString();
+        if (folder.equals(".minecraft") && parent.endsWith("Roaming")) {
+            return "Minecraft";
+        }
         boolean generic = folder.equals("minecraft") || folder.equals(".minecraft");
         return generic && parent.getFileName() != null ? parent.getFileName().toString() : folder;
     }
