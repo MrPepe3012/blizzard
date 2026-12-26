@@ -54,5 +54,13 @@
   "blizzard.momentum.hud.sprint_before": "Sprint antes",
   "blizzard.momentum.hud.sprint_missing": "Sin sprint",
   "blizzard.momentum.hud.takeoff": "Despegue %s",
-  "blizzard.momentum.hud.edge": "Borde %s"
+  "blizzard.momentum.hud.edge": "Borde %s",
+  "blizzard.options.save.tooltip": "Guarda estas opciones para todas sus instancias.",
+  "blizzard.options.load.tooltip": "Recupera opciones que guardó antes.",
+  "blizzard.options.unavailable": "No se pudo abrir la carpeta de Blizzard. Consulte el registro del juego.",
+  "blizzard.options.save.title": "Guardar opciones",
+  "blizzard.options.save.name": "Nombre",
+  "blizzard.options.save.confirm": "Guardar",
+  "blizzard.options.save.failed": "No se pudo guardar. Consulte el registro del juego.",
+  "blizzard.options.save.done": "Opciones guardadas"
 }

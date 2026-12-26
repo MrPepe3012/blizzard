@@ -54,5 +54,13 @@
   "blizzard.momentum.hud.sprint_before": "Sprint first",
   "blizzard.momentum.hud.sprint_missing": "No sprint",
   "blizzard.momentum.hud.takeoff": "Takeoff %s",
-  "blizzard.momentum.hud.edge": "Edge %s"
+  "blizzard.momentum.hud.edge": "Edge %s",
+  "blizzard.options.save.tooltip": "Saves these options for all your instances.",
+  "blizzard.options.load.tooltip": "Goes back to options that you saved before.",
+  "blizzard.options.unavailable": "The Blizzard folder could not be opened. See the game log.",
+  "blizzard.options.save.title": "Save options",
+  "blizzard.options.save.name": "Name",
+  "blizzard.options.save.confirm": "Save",
+  "blizzard.options.save.failed": "Could not save. See the game log.",
+  "blizzard.options.save.done": "Options saved"
 }
