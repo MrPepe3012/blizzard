@@ -13,7 +13,6 @@ import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -26,7 +25,6 @@ import net.minecraft.network.chat.Component;
 public final class LoadStateScreen extends Screen {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
-    private static final SystemToast.SystemToastId LOADED = new SystemToast.SystemToastId();
     private static final int HEADER_HEIGHT = 36;
     private static final int FOOTER_HEIGHT = 56;
     private static final int BUTTON_WIDTH = 116;
@@ -116,8 +114,7 @@ public final class LoadStateScreen extends Screen {
             showError("blizzard.options.load.failed");
             return;
         }
-        SystemToast.addOrUpdate(minecraft.gui.toastManager(), LOADED,
-                Component.translatable("blizzard.options.load.done"), entry.name);
+        LiveOptions.showLoaded(minecraft, entry.state);
         minecraft.gui.setScreen(LiveOptions.reopen(parent));
     }
 
@@ -150,9 +147,7 @@ public final class LoadStateScreen extends Screen {
 
             private Entry(SavedState state) {
                 this.state = state;
-                this.name = state.automatic()
-                        ? Component.translatable("blizzard.options.load.automatic", state.name())
-                        : Component.literal(state.name());
+                this.name = LiveOptions.name(state);
                 this.details = Component.literal(state.instanceName() + " · " + TIME.format(state.time()));
             }
 

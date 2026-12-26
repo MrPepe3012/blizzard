@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
 import net.minecraft.client.gui.screens.options.ChatOptionsScreen;
@@ -23,6 +24,7 @@ import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
 import net.minecraft.client.gui.screens.options.VideoSettingsScreen;
 import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.network.chat.Component;
 
 /** Loads options while the game is open. */
 public final class LiveOptions {
@@ -40,6 +42,8 @@ public final class LiveOptions {
             Map.entry(SoundOptionsScreen.class, SoundOptionsScreen::new),
             Map.entry(VideoSettingsScreen.class, (parent, options) -> new VideoSettingsScreen(parent,
                     Minecraft.getInstance(), options)));
+
+    private static final SystemToast.SystemToastId LOADED = new SystemToast.SystemToastId();
 
     private LiveOptions() {
     }
@@ -67,6 +71,17 @@ public final class LiveOptions {
         }
         options.broadcastOptions();
         options.save();
+    }
+
+    static void showLoaded(Minecraft client, SavedState state) {
+        SystemToast.addOrUpdate(client.gui.toastManager(), LOADED,
+                Component.translatable("blizzard.options.load.done"), name(state));
+    }
+
+    static Component name(SavedState state) {
+        return state.automatic()
+                ? Component.translatable("blizzard.options.load.automatic", state.name())
+                : Component.literal(state.name());
     }
 
     /** The game only reads it when it creates the window, and saves that of the window. */

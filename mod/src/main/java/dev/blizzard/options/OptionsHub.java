@@ -20,10 +20,16 @@ public final class OptionsHub implements PreLaunchEntrypoint {
     static final Logger LOGGER = LoggerFactory.getLogger("Blizzard");
 
     private static OptionsSync sync;
+    private static OptionsSync watcher;
 
     /** Empty if the shared folder cannot be used. The log says why. */
     public static Optional<OptionsSync> sync() {
         return Optional.ofNullable(sync);
+    }
+
+    /** Another one for the thread that watches the folder, as they cannot be shared between threads. */
+    static Optional<OptionsSync> watcher() {
+        return Optional.ofNullable(watcher);
     }
 
     /** Whatever goes wrong here, the game must start. */
@@ -32,7 +38,9 @@ public final class OptionsHub implements PreLaunchEntrypoint {
         try {
             HubFolder folder = HubFolder.locate(System.getenv(), System.getProperty("os.name"),
                     Path.of(System.getProperty("user.home")));
-            sync = OptionsSync.connect(folder, FabricLoader.getInstance().getGameDir(), gameVersion());
+            Path gameDir = FabricLoader.getInstance().getGameDir();
+            sync = OptionsSync.connect(folder, gameDir, gameVersion());
+            watcher = OptionsSync.connect(folder, gameDir, gameVersion());
         } catch (IOException | RuntimeException e) {
             LOGGER.error("Could not open the Blizzard folder; saved options are not available", e);
             return;
