@@ -64,6 +64,14 @@ public record HubFolder(Path root) {
         return root.resolve("trash/options");
     }
 
+    Path screenshots() {
+        return root.resolve("screenshots");
+    }
+
+    Path deletedScreenshots() {
+        return root.resolve("trash/screenshots");
+    }
+
     Path instances() {
         return root.resolve("instances");
     }
