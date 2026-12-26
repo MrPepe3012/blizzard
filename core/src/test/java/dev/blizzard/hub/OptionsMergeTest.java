@@ -3,6 +3,7 @@ package dev.blizzard.hub;
 import static dev.blizzard.hub.OptionsFile.parse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -83,5 +84,65 @@ class OptionsMergeTest {
         String current = "fullscreen:true\nfullscreenResolution:800x600@60:24\n";
         assertFalse(applied(current, "fullscreen:true\n").containsKey("fullscreenResolution"));
         assertEquals("800x600@60:24", applied(current, "fov:0.0\n").get("fullscreenResolution"));
+    }
+
+    /** Minecraft 1.13 replaced the key numbers with names, and upgrades the whole file at once. */
+    @Test
+    void newerStatesDoNotChangeTheKeysOfVersionsBefore1_13() {
+        OptionsFile state = parse("version:5023\nmouseSensitivity:0.2\nkey_key.jump:key.keyboard.j\n"
+                + "soundCategory_master:0.5\nrenderClouds:\"fancy\"\nfullscreen:true\n");
+        OptionsFile current = parse("version:1343\nmouseSensitivity:0.5\nkey_key.jump:57\nsoundCategory_master:1.0\n"
+                + "renderClouds:true\nfullscreenResolution:800x600\n");
+        assertEquals(Map.of("version", "1343", "mouseSensitivity", "0.2", "key_key.jump", "57",
+                "soundCategory_master", "0.5", "renderClouds", "true", "fullscreenResolution", "800x600"),
+                OptionsMerge.apply(current, state, 1343).values());
+    }
+
+    @Test
+    void statesFromBefore1_13DoNotChangeTheKeysOfNewerVersions() {
+        OptionsFile state = parse("version:1343\nfov:0.5\nkey_key.jump:57\n");
+        assertEquals(Map.of("version", "5023", "fov", "0.5", "key_key.jump", "key.keyboard.space"),
+                OptionsMerge.apply(parse("version:5023\nfov:0.0\nkey_key.jump:key.keyboard.space\n"), state, GAME)
+                        .values());
+    }
+
+    @Test
+    void optionsWithoutVersionAreFromBefore1_13() {
+        assertEquals(Map.of("fov", "0.5", "key_key.jump", "57"),
+                OptionsMerge.apply(parse("fov:0.0\nkey_key.jump:57\n"),
+                        parse("version:5023\nfov:0.5\ngamma:1.0\nkey_key.jump:key.keyboard.j\n"), 0).values());
+    }
+
+    @Test
+    void versionsBefore1_13ShareEverything() {
+        assertEquals("30", OptionsMerge.apply(parse("key_key.jump:57\n"),
+                parse("version:1343\nkey_key.jump:30\n"), 0).values().get("key_key.jump"));
+    }
+
+    @Test
+    void keysOfTheOtherFormatAreNotInherited() {
+        assertEquals(Map.of("version", "1343", "fov", "0.0"), OptionsMerge.inheritKeys(
+                parse("version:1343\nfov:0.0\n"), parse("version:5023\nkey_mod.zoom:key.keyboard.c\n")).values());
+    }
+
+    @Test
+    void optionsThatAreNotSharedAreNotUnsavedChanges() {
+        OptionsFile old = parse("version:1343\nfov:0.0\nkey_key.jump:57\nrenderClouds:true\n");
+        OptionsFile recent = parse("version:5023\nfov:0.0\nkey_key.jump:key.keyboard.j\nrenderClouds:\"fast\"\n");
+        assertFalse(OptionsMerge.differ(old, recent));
+        assertTrue(OptionsMerge.differ(parse("version:1343\nfov:0.7\n"), recent));
+    }
+
+    /** An older version would not understand them and would use its defaults. */
+    @Test
+    void newerStateKeepsOptionsWhoseFormatChanged() {
+        OptionsFile current = parse("version:2586\nrenderClouds:fast\nao:2\nfullscreenResolution:800x600@60:24\n"
+                + "fov:0\nmainHand:\"right\"\n");
+        OptionsFile state = parse("version:5023\nrenderClouds:\"false\"\nao:false\n"
+                + "fullscreenResolution:{\"width\":800}\nfov:0.5\nmainHand:\"left\"\n");
+        assertEquals(Map.of("version", "2586", "renderClouds", "fast", "ao", "2", "fullscreenResolution",
+                "800x600@60:24", "fov", "0.5", "mainHand", "\"left\""),
+                OptionsMerge.apply(current, state, 2586).values());
+        assertFalse(OptionsMerge.differ(parse("version:2586\nrenderClouds:fast\nao:2\n"), state));
     }
 }

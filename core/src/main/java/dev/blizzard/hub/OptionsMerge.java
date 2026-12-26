@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** How saved options are combined with those of an instance. */
 public final class OptionsMerge {
@@ -21,15 +22,33 @@ public final class OptionsMerge {
     private static final String RESOLUTION = "fullscreenResolution";
     private static final Gson GSON = new Gson();
 
+    private static final Pattern NUMBER = Pattern.compile("-?[0-9.]+(E-?[0-9]+)?");
+    /** The data version of Minecraft 1.13, which replaced the numbers of the keys with names. */
+    private static final int KEY_NAMES = 1519;
+    /** Those that were already written in the same way before 1.13, besides the volumes. */
+    private static final Set<String> UNCHANGED_IN_1_13 = Set.of("mouseSensitivity", "invertYMouse", "fov", "gamma",
+            "renderDistance", "guiScale", "maxFps", "bobView", "chatOpacity", "chatScale", "chatWidth");
+    private static final String VOLUME_PREFIX = "soundCategory_";
+
+    private enum Format {
+        BOOLEAN, NUMBER, TEXT, STRUCTURE, WORD
+    }
+
     private OptionsMerge() {
     }
 
     /**
      * Applies a saved state to the current options, which keep whatever the state does not mention, such as the
-     * keys of mods that only this instance has.
+     * keys of mods that only this instance has. Between versions before and after 1.13 only a few options are shared:
+     * the game upgrades whole files, so one with both kinds of keys would lose some of them.
      */
     public static OptionsFile apply(OptionsFile current, OptionsFile state, int gameVersion) {
-        // The game upgrades old values, but it cannot read newer ones: those only replace options it knows.
+        int currentVersion = current.values().isEmpty() ? gameVersion : current.version();
+        if (!shareAll(currentVersion, state.version())) {
+            return applyUnchanged(current, state);
+        }
+        // The game upgrades old values, but it cannot read newer ones: those only replace options that it knows and
+        // that are still written in the same way.
         boolean newer = state.version() > gameVersion;
         Map<String, String> values = new LinkedHashMap<>();
         if (!newer && state.version() > 0) {
@@ -37,7 +56,7 @@ public final class OptionsMerge {
         }
         current.values().forEach(values::putIfAbsent);
         state.values().forEach((name, value) -> {
-            if (!INSTANCE_ONLY.contains(name) && (!newer || values.containsKey(name))) {
+            if (!INSTANCE_ONLY.contains(name) && (!newer || sameFormat(values.get(name), value))) {
                 values.put(name, value);
             }
         });
@@ -48,6 +67,38 @@ public final class OptionsMerge {
             applyHighContrastPack(values);
         }
         return new OptionsFile(values);
+    }
+
+    private static OptionsFile applyUnchanged(OptionsFile current, OptionsFile state) {
+        Map<String, String> values = new LinkedHashMap<>(current.values());
+        values.replaceAll((name, value) -> isUnchanged(name) ? state.values().getOrDefault(name, value) : value);
+        return new OptionsFile(values);
+    }
+
+    private static boolean shareAll(int oneVersion, int otherVersion) {
+        return (oneVersion < KEY_NAMES) == (otherVersion < KEY_NAMES);
+    }
+
+    /** False if there is no current value. */
+    private static boolean sameFormat(String current, String other) {
+        return current != null && format(current) == format(other);
+    }
+
+    private static Format format(String value) {
+        if (value.startsWith("\"")) {
+            return Format.TEXT;
+        }
+        if (value.startsWith("{") || value.startsWith("[")) {
+            return Format.STRUCTURE;
+        }
+        if (value.equals("true") || value.equals("false")) {
+            return Format.BOOLEAN;
+        }
+        return NUMBER.matcher(value).matches() ? Format.NUMBER : Format.WORD;
+    }
+
+    private static boolean isUnchanged(String option) {
+        return UNCHANGED_IN_1_13.contains(option) || option.startsWith(VOLUME_PREFIX);
     }
 
     /** The game omits the resolution when it is that of the desktop. */
@@ -76,20 +127,24 @@ public final class OptionsMerge {
         values.put(PACKS, GSON.toJson(packs));
     }
 
-    /** Whether an option that both have is different, other than those that are never applied. */
+    /** Whether an option that both have is different, other than those that are not applied. */
     static boolean differ(OptionsFile current, OptionsFile state) {
-        if (usesCurrentResolution(current) && state.values().containsKey(RESOLUTION)
-                || usesCurrentResolution(state) && current.values().containsKey(RESOLUTION)) {
+        boolean shareAll = shareAll(current.version(), state.version());
+        if (shareAll && (usesCurrentResolution(current) && state.values().containsKey(RESOLUTION)
+                || usesCurrentResolution(state) && current.values().containsKey(RESOLUTION))) {
             return true;
         }
         return state.values().entrySet().stream()
-                .filter(option -> !INSTANCE_ONLY.contains(option.getKey()))
-                .anyMatch(option -> current.values().containsKey(option.getKey())
+                .filter(option -> shareAll ? !INSTANCE_ONLY.contains(option.getKey()) : isUnchanged(option.getKey()))
+                .anyMatch(option -> sameFormat(current.values().get(option.getKey()), option.getValue())
                         && !current.values().get(option.getKey()).equals(option.getValue()));
     }
 
     /** Adds the keys that only the previous state has: those of mods that are missing in this instance. */
     public static OptionsFile inheritKeys(OptionsFile current, OptionsFile previous) {
+        if (!shareAll(current.version(), previous.version())) {
+            return current;
+        }
         Map<String, String> values = new LinkedHashMap<>(current.values());
         previous.values().forEach((name, value) -> {
             if (name.startsWith(KEY_PREFIX)) {

@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Saves and loads the options of one instance. It works on its options.txt, whether or not the game is open. */
@@ -84,7 +85,8 @@ public final class OptionsSync {
 
     /** Without knowing which options this version has, it has to write them itself first. */
     private boolean canCreateOptions(SavedState state) throws IOException {
-        return states.read(state).version() <= record.gameVersion;
+        OptionsFile none = new OptionsFile(Map.of());
+        return !OptionsMerge.apply(none, states.read(state), record.gameVersion).values().isEmpty();
     }
 
     public SavedState save(String name) throws IOException {
