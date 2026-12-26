@@ -35,9 +35,9 @@ public final class FoldersModel {
         UNREADABLE,
         /** Nobody has saved any options yet. */
         WAITING,
-        /** The game has to write its options before it can take any. */
+        /** The game has to write its options before it can take any, unless it has the mod. */
         NEW,
-        /** It will load a state: with the mod, when it is opened, and without it, when it is closed. */
+        /** It will load a state when its game is closed, or at once if the user asked for it and it has the mod. */
         PENDING,
         UP_TO_DATE
     }
@@ -133,7 +133,7 @@ public final class FoldersModel {
                         limited, mod, hasOptions, error);
             }
             boolean ready = sync.isReadyFor(next.get());
-            return new Row(folder, on, ready || mod == ModState.INSTALLED ? Status.PENDING : Status.NEW, next.get().name(),
+            return new Row(folder, on, ready ? Status.PENDING : Status.NEW, next.get().name(),
                     ready && !sync.sharesEverything(next.get()), mod, hasOptions, error);
         } catch (IOException | RuntimeException e) {
             // The others can still be used.
@@ -169,6 +169,11 @@ public final class FoldersModel {
         return read().stream().map(Row::folder).filter(folder -> folder.gameDir().equals(gameDir)).findFirst();
     }
 
+    static String backupName(Path gameDir) {
+        Path parent = gameDir.toAbsolutePath().getParent();
+        return parent == null || parent.getFileName() == null ? "" : parent.getFileName().toString();
+    }
+
     /** Adds the chosen folder, or that of the game inside it, after a copy of its options. */
     public Added add(Path chosen) throws IOException {
         Optional<Path> located = GameFolder.locate(chosen);
@@ -180,7 +185,7 @@ public final class FoldersModel {
         int version = 0;
         if (Files.exists(options)) {
             HubFolder.write(hub.root().resolve("backups/options").resolve(TIME.format(LocalDateTime.now()) + " "
-                    + gameDir.toAbsolutePath().getParent().getFileName() + ".txt"), Files.readAllBytes(options));
+                    + backupName(gameDir) + ".txt"), Files.readAllBytes(options));
             version = OptionsFile.read(options).version();
         }
         InstanceRecord record = instances.connect(gameDir, version);
@@ -254,7 +259,7 @@ public final class FoldersModel {
         }
     }
 
-    /** Does whatever is pending: installs, updates or removes the mod, and loads options where there is none. */
+    /** Does whatever is pending: installs, updates or removes the mod, and loads options where the game is closed. */
     public void synchronize() throws IOException {
         Optional<SavedState> save = states.latestSave();
         for (InstanceRecord record : instances.list()) {
@@ -304,11 +309,8 @@ public final class FoldersModel {
                     installer.install(gameDir);
                 }
             }
-            return;
-        }
-        if (record.loadOnStart && support == Support.READY && installer.isNew(gameDir)) {
+        } else if (record.loadOnStart && support == Support.READY && installer.isNew(gameDir)) {
             installer.install(gameDir);
-            return;
         }
         OptionsSync sync = OptionsSync.peek(hub, gameDir).orElseThrow();
         Optional<SavedState> next = sync.next(save);

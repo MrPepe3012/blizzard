@@ -22,7 +22,7 @@ Pulse **Agregar carpeta…** o arrastre las carpetas a la ventana. Blizzard guar
 
 | La carpeta tiene | Qué hace Blizzard |
 |---|---|
-| Fabric y Minecraft 26.3 | Instala el mod y, si falta, Fabric API. Las opciones se cargan al abrir el juego |
+| Fabric y Minecraft 26.3 | Instala el mod y, si falta, Fabric API. Las opciones se cargan al abrir o cerrar el juego |
 | Otra versión u otro loader | No instala el mod, porque el juego no se abriría. Cambia `options.txt` cuando Minecraft está cerrado |
 | Varias versiones con mods | Pregunta antes de instalar el mod, porque las demás no se abrirían |
 

@@ -94,8 +94,8 @@ final class FolderRow extends HBox {
             case MISSING -> texts.get("status.missing");
             case UNREADABLE -> texts.get("status.unreadable");
             case WAITING -> texts.get("status.waiting");
-            case NEW -> texts.get("status.new", row.save());
-            case PENDING -> texts.get(hasMod ? "status.pending" : "status.pendingWithoutMod", row.save());
+            case NEW -> texts.get(hasMod ? "status.opening" : "status.new", row.save());
+            case PENDING -> texts.get("status.pending", row.save());
             case UP_TO_DATE -> texts.get("status.upToDate");
         });
         boolean wrong = row.status() == Status.UNREADABLE || row.status() == Status.MISSING;

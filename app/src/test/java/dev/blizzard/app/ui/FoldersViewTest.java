@@ -164,7 +164,7 @@ class FoldersViewTest extends ViewTest {
         press("confirm");
         assertEquals("Guardado. Las carpetas activadas usarán «De Pruebas».", text("message"));
         assertEquals("De Pruebas", new StateStore(hub).latestSave().orElseThrow().name());
-        assertEquals("PvP 26.3|26.3 · Fabric|Al abrirla: «De Pruebas»|Con el mod", row(1));
+        assertEquals("PvP 26.3|26.3 · Fabric|Al día|Con el mod", row(1));
     }
 
     @Test
@@ -256,6 +256,10 @@ class FoldersViewTest extends ViewTest {
         show("es");
         assertEquals("Nueva|1.21|Tras abrirla una vez: «Mis controles»|Sin el mod: es para Fabric 26.3", row(0));
         assertTrue(onScreen(() -> node(0).lookup(".save").isDisabled()));
+        // The mod knows the version of its game, even before there are any options.
+        added("Nueva con mod", "26.3", FABRIC, null);
+        update();
+        assertEquals("Nueva con mod|26.3 · Fabric|Al abrirla: «Mis controles»|Con el mod", row(1));
     }
 
     @Test

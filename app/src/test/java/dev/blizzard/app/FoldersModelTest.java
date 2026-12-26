@@ -103,27 +103,29 @@ class FoldersModelTest {
         assertEquals(List.of(), model.read());
     }
 
+    /** The game may also be opened without Fabric, and then without the mod. */
     @Test
-    void withTheModItIsTheModThatLoadsTheOptions() throws IOException {
+    void theModDoesNotHaveToRunToLoadTheOptions() throws IOException {
         Path folder = fabric("PvP");
         model.add(folder);
+        open.add(folder);
         save("Mis controles", "0.5");
         model.synchronize();
+        assertTrue(hasMod(folder));
         assertEquals(OPTIONS, options(folder));
         assertEquals(Status.PENDING, row("PvP").status());
         assertEquals("Mis controles", row("PvP").save());
+        open.clear();
+        model.synchronize();
+        assertTrue(options(folder).contains("fov:0.5"));
+        assertEquals(Status.UP_TO_DATE, row("PvP").status());
     }
 
-    /** The mod knows the version of its game, even before there are any options. */
     @Test
-    void withTheModItLoadsTheOptionsTheFirstTime() throws IOException {
-        Path folder = fabric("Nueva");
-        Files.delete(folder.resolve("options.txt"));
-        model.add(folder);
-        save("Mis controles", "0.5");
-        assertEquals(Status.NEW, row("Nueva").status());
-        model.synchronize();
-        assertEquals(Status.PENDING, row("Nueva").status());
+    void acceptsTheRootOfADisk() throws IOException {
+        Path root = temp.getRoot();
+        assertEquals("", FoldersModel.backupName(root));
+        assertEquals("PvP", FoldersModel.backupName(temp.resolve("PvP/.minecraft")));
     }
 
     @Test
