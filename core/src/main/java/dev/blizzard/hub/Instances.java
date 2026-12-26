@@ -13,14 +13,11 @@ import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** The instances that have used Blizzard. Each one keeps its ID in its config folder. */
 public final class Instances {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String ID_FILE = "config/blizzard-instance.json";
-    private static final Pattern ESCAPED = Pattern.compile("\\\\(?:x([0-9a-fA-F]{1,4})|(.))");
 
     private final HubFolder folder;
 
@@ -142,7 +139,7 @@ public final class Instances {
         for (String line : new String(readIfPossible(parent.resolve("instance.cfg")), StandardCharsets.UTF_8).lines()
                 .toList()) {
             if (line.startsWith("name=") && line.length() > "name=".length()) {
-                return unescape(line.substring("name=".length()));
+                return QtText.decode(line.substring("name=".length()));
             }
         }
         String folder = gameDir.getFileName().toString();
@@ -156,15 +153,5 @@ public final class Instances {
         } catch (IOException e) {
             return new byte[0];
         }
-    }
-
-    /** Undoes how Qt writes text in its configuration files. */
-    private static String unescape(String value) {
-        String text = value.length() > 1 && value.startsWith("\"") && value.endsWith("\"")
-                ? value.substring(1, value.length() - 1)
-                : value;
-        return ESCAPED.matcher(text).replaceAll(match -> Matcher.quoteReplacement(match.group(1) != null
-                ? Character.toString((char) Integer.parseInt(match.group(1), 16))
-                : match.group(2)));
     }
 }

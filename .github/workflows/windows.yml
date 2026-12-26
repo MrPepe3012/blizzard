@@ -21,9 +21,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
       # On demand, because the mod would download Minecraft.
-      - run: .\gradlew.bat :core:test --configure-on-demand --console=plain
+      - run: .\gradlew.bat :core:test :app:test --configure-on-demand --console=plain
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

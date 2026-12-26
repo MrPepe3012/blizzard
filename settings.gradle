@@ -11,4 +11,4 @@ pluginManagement {
 
 rootProject.name = 'blizzard'
 
-include 'core', 'mod'
+include 'core', 'mod', 'app'
