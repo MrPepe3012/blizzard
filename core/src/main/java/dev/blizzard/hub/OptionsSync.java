@@ -37,15 +37,32 @@ public final class OptionsSync {
      * its options.
      */
     public static Optional<OptionsSync> open(HubFolder folder, Path gameDir) throws IOException {
-        Optional<InstanceRecord> known = new Instances(folder).find(gameDir);
+        Optional<OptionsSync> known = peek(folder, gameDir);
+        return known.isEmpty() ? known : Optional.of(connect(folder, gameDir, known.get().record.gameVersion));
+    }
+
+    /** Like {@link #open}, but only to look at it: this updates nothing in the folder. */
+    public static Optional<OptionsSync> peek(HubFolder folder, Path gameDir) throws IOException {
+        Instances instances = new Instances(folder);
+        Optional<InstanceRecord> known = instances.find(gameDir);
         if (known.isEmpty()) {
             return Optional.empty();
         }
         Path file = gameDir.resolve(OPTIONS);
-        int gameVersion = Files.exists(file)
-                ? OptionsFile.parse(Files.readString(file)).version()
-                : known.get().gameVersion;
-        return Optional.of(connect(folder, gameDir, gameVersion));
+        if (Files.exists(file)) {
+            known.get().gameVersion = OptionsFile.parse(Files.readString(file)).version();
+        }
+        return Optional.of(new OptionsSync(folder, instances, file, known.get()));
+    }
+
+    /** Whether it has already loaded this save, or a later one. */
+    public boolean hasTaken(SavedState save) {
+        return save.order() <= record.lastOrder;
+    }
+
+    /** False if the version of this instance only shares a few options with that of the save. */
+    public boolean sharesEverything(SavedState save) throws IOException {
+        return OptionsMerge.shareAll(record.gameVersion, states.read(save).version());
     }
 
     public String instanceName() {

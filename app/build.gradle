@@ -6,9 +6,15 @@ repositories {
 	mavenCentral()
 }
 
+def javafxVersion = '27.0.1'
+def javafxPlatform = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows') ? 'win' : 'linux'
+
 dependencies {
 	implementation project(':core')
 	implementation 'com.google.code.gson:gson:2.13.1'
+	['base', 'graphics', 'controls'].each {
+		implementation "org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform"
+	}
 
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -18,4 +24,17 @@ java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
+}
+
+test {
+	// The window is drawn without a graphics card. Linux needs a display, such as that of xvfb-run.
+	jvmArgs '--enable-native-access=ALL-UNNAMED', '-Dprism.order=sw'
+	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
+}
+
+tasks.register('run', JavaExec) {
+	description = 'Opens the app.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'dev.blizzard.app.Main'
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
 }

@@ -75,7 +75,7 @@ public final class OptionsMerge {
         return new OptionsFile(values);
     }
 
-    private static boolean shareAll(int oneVersion, int otherVersion) {
+    static boolean shareAll(int oneVersion, int otherVersion) {
         return (oneVersion < KEY_NAMES) == (otherVersion < KEY_NAMES);
     }
 

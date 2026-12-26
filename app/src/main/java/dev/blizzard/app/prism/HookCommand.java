@@ -7,9 +7,9 @@ import java.util.regex.Pattern;
  * The command that Prism Launcher runs before each game. Prism does not open the game if it fails or does not exist,
  * so Windows checks first whether Blizzard is still installed.
  */
-final class HookCommand {
+public final class HookCommand {
     /** It has a space so that Prism always quotes its path, whatever other characters it has. */
-    static final String PROGRAM_NAME = "Blizzard Sync.exe";
+    public static final String PROGRAM_NAME = "Blizzard Sync.exe";
 
     private static final String SHELL = "cmd /d /c ";
     private static final String CALL = "call ";
