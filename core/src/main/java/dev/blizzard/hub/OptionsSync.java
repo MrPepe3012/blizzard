@@ -9,11 +9,13 @@ import java.util.Optional;
 
 /** Saves and loads the options of one instance. It works on its options.txt, whether or not the game is open. */
 public final class OptionsSync {
+    private static final String OPTIONS = "options.txt";
+
     private final HubFolder folder;
     private final StateStore states;
     private final Instances instances;
     private final Path file;
-    private final InstanceRecord record;
+    private InstanceRecord record;
 
     private OptionsSync(HubFolder folder, Instances instances, Path file, InstanceRecord record) {
         this.folder = folder;
@@ -23,10 +25,26 @@ public final class OptionsSync {
         this.record = record;
     }
 
+    /** Opens an instance, and registers it if it is new. */
     public static OptionsSync connect(HubFolder folder, Path gameDir, int gameVersion) throws IOException {
         Instances instances = new Instances(folder);
-        return new OptionsSync(folder, instances, gameDir.resolve("options.txt"),
-                instances.connect(gameDir, gameVersion));
+        return new OptionsSync(folder, instances, gameDir.resolve(OPTIONS), instances.connect(gameDir, gameVersion));
+    }
+
+    /**
+     * Opens an instance from outside its game, only if it is registered. Its version is then the one that last wrote
+     * its options.
+     */
+    public static Optional<OptionsSync> open(HubFolder folder, Path gameDir) throws IOException {
+        Optional<InstanceRecord> known = new Instances(folder).find(gameDir);
+        if (known.isEmpty()) {
+            return Optional.empty();
+        }
+        Path file = gameDir.resolve(OPTIONS);
+        int gameVersion = Files.exists(file)
+                ? OptionsFile.parse(Files.readString(file)).version()
+                : known.get().gameVersion;
+        return Optional.of(connect(folder, gameDir, gameVersion));
     }
 
     public String instanceName() {
@@ -39,12 +57,16 @@ public final class OptionsSync {
     }
 
     public boolean loadsOnStart() {
+        try {
+            record = instances.latest(record);
+        } catch (IOException e) {
+            // The last known value is good enough to show it.
+        }
         return record.loadOnStart;
     }
 
     public void setLoadsOnStart(boolean value) throws IOException {
-        record.loadOnStart = value;
-        instances.save(record);
+        record = instances.update(record, changed -> changed.loadOnStart = value);
     }
 
     /** Loads the latest save if this instance has not had it yet. To be called before the game reads its options. */
@@ -53,10 +75,16 @@ public final class OptionsSync {
             return Optional.empty();
         }
         Optional<SavedState> latest = states.latestSave().filter(state -> state.order() > record.lastOrder);
-        if (latest.isPresent()) {
-            load(latest.get());
+        if (latest.isEmpty() || !Files.exists(file) && !canCreateOptions(latest.get())) {
+            return Optional.empty();
         }
+        load(latest.get());
         return latest;
+    }
+
+    /** Without knowing which options this version has, it has to write them itself first. */
+    private boolean canCreateOptions(SavedState state) throws IOException {
+        return states.read(state).version() <= record.gameVersion;
     }
 
     public SavedState save(String name) throws IOException {
@@ -104,8 +132,9 @@ public final class OptionsSync {
     }
 
     private void remember(SavedState state, long order) throws IOException {
-        record.lastState = state.id();
-        record.lastOrder = Math.max(record.lastOrder, order);
-        instances.save(record);
+        record = instances.update(record, changed -> {
+            changed.lastState = state.id();
+            changed.lastOrder = Math.max(changed.lastOrder, order);
+        });
     }
 }

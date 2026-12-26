@@ -2,6 +2,7 @@ package dev.blizzard.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -200,5 +201,45 @@ class OptionsSyncTest {
         assertEquals(1, automatic().size());
         a.load(automatic().get(0));
         assertFalse(options("a").containsKey("fullscreenResolution"));
+    }
+
+    /** The app and the game may both have the same instance open. */
+    @Test
+    void anotherProgramsChangesSurviveASave() throws IOException {
+        OptionsSync app = OptionsSync.open(new HubFolder(temp.resolve("hub")), temp.resolve("a")).orElseThrow();
+        app.setLoadsOnStart(false);
+        a.save("nuevo");
+        assertFalse(a.loadsOnStart());
+        assertFalse(connect("a").loadsOnStart());
+    }
+
+    @Test
+    void unregisteredInstancesAreNotOpened() throws IOException {
+        write("c", "version:5023\nfov:0.0\n");
+        assertTrue(OptionsSync.open(new HubFolder(temp.resolve("hub")), temp.resolve("c")).isEmpty());
+        assertFalse(Files.exists(temp.resolve("c/config")));
+    }
+
+    /** Before its first start there is no telling which version it has, so it takes the save on the second one. */
+    @Test
+    void anInstanceOfUnknownVersionWaitsForItsOptions() throws IOException {
+        SavedState save = a.save("nuevo");
+        Files.createDirectories(temp.resolve("c"));
+        HubFolder hub = new HubFolder(temp.resolve("hub"));
+        new Instances(hub).connect(temp.resolve("c"), 0);
+        assertTrue(OptionsSync.open(hub, temp.resolve("c")).orElseThrow().loadOnStart().isEmpty());
+        assertFalse(Files.exists(temp.resolve("c/options.txt")));
+
+        write("c", "version:5023\nfov:0.9\n");
+        assertEquals(save, OptionsSync.open(hub, temp.resolve("c")).orElseThrow().loadOnStart().orElseThrow());
+        assertEquals("0.0", options("c").get("fov"));
+    }
+
+    @Test
+    void aSettingThatCannotBeSavedDoesNotChange() throws IOException {
+        Files.move(temp.resolve("hub"), temp.resolve("aside"));
+        Files.writeString(temp.resolve("hub"), "");
+        assertThrows(IOException.class, () -> a.setLoadsOnStart(false));
+        assertTrue(a.loadsOnStart());
     }
 }

@@ -13,4 +13,16 @@ public final class InstanceRecord {
     public String lastState;
     /** The order of the latest save that it has already taken or skipped. */
     public long lastOrder;
+
+    InstanceRecord copy() {
+        InstanceRecord copy = new InstanceRecord();
+        copy.id = id;
+        copy.name = name;
+        copy.path = path;
+        copy.gameVersion = gameVersion;
+        copy.loadOnStart = loadOnStart;
+        copy.lastState = lastState;
+        copy.lastOrder = lastOrder;
+        return copy;
+    }
 }

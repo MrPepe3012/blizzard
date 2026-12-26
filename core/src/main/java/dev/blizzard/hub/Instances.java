@@ -5,11 +5,14 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,7 +56,35 @@ public final class Instances {
         });
     }
 
-    public void save(InstanceRecord record) throws IOException {
+    /** The record of an instance that has been connected before. Unlike connecting it, this changes nothing. */
+    public Optional<InstanceRecord> find(Path gameDir) throws IOException {
+        Path dir = gameDir.toAbsolutePath().normalize();
+        String id = readId(dir);
+        InstanceRecord record = id == null ? null : read(id);
+        return record == null || isCopy(id, record, dir) ? Optional.empty() : Optional.of(record);
+    }
+
+    /** Changes the saved record, which another program may have changed since this one was read. */
+    public InstanceRecord update(InstanceRecord known, Consumer<InstanceRecord> change) throws IOException {
+        return folder.locked(() -> {
+            InstanceRecord record = latest(known);
+            change.accept(record);
+            save(record);
+            return record;
+        });
+    }
+
+    /** The record as it is now in the folder. */
+    InstanceRecord latest(InstanceRecord known) throws IOException {
+        InstanceRecord record = read(known.id);
+        if (record == null) {
+            record = known.copy();
+        }
+        record.id = known.id;
+        return record;
+    }
+
+    void save(InstanceRecord record) throws IOException {
         HubFolder.write(file(record.id), GSON.toJson(record));
     }
 
@@ -68,7 +99,7 @@ public final class Instances {
         }
         try {
             return GSON.fromJson(Files.readString(file(id)), InstanceRecord.class);
-        } catch (JsonParseException e) {
+        } catch (JsonParseException | CharacterCodingException e) {
             return null;
         }
     }
@@ -82,7 +113,7 @@ public final class Instances {
         try {
             return UUID.fromString(GSON.fromJson(Files.readString(file), JsonObject.class).get("id").getAsString())
                     .toString();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | CharacterCodingException e) {
             return null;
         }
     }
@@ -102,23 +133,29 @@ public final class Instances {
     }
 
     /** The name in Prism Launcher or, without it, that of the folder. */
-    private static String name(Path gameDir) throws IOException {
+    private static String name(Path gameDir) {
         Path parent = gameDir.getParent();
         if (parent == null) {
             return gameDir.toString();
         }
-        Path config = parent.resolve("instance.cfg");
-        if (Files.exists(config)) {
-            // Decodes any file, as only the name matters.
-            for (String line : new String(Files.readAllBytes(config), StandardCharsets.UTF_8).lines().toList()) {
-                if (line.startsWith("name=") && line.length() > "name=".length()) {
-                    return unescape(line.substring("name=".length()));
-                }
+        // Decodes any file, as only the name matters.
+        for (String line : new String(readIfPossible(parent.resolve("instance.cfg")), StandardCharsets.UTF_8).lines()
+                .toList()) {
+            if (line.startsWith("name=") && line.length() > "name=".length()) {
+                return unescape(line.substring("name=".length()));
             }
         }
         String folder = gameDir.getFileName().toString();
         boolean generic = folder.equals("minecraft") || folder.equals(".minecraft");
         return generic && parent.getFileName() != null ? parent.getFileName().toString() : folder;
+    }
+
+    private static byte[] readIfPossible(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            return new byte[0];
+        }
     }
 
     /** Undoes how Qt writes text in its configuration files. */

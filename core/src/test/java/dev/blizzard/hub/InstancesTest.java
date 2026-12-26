@@ -1,6 +1,7 @@
 package dev.blizzard.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,5 +106,43 @@ class InstancesTest {
         assertEquals(record.id, instances.connect(gameDir, 5023).id);
         Files.writeString(gameDir.resolve("config/blizzard-instance.json"), "{\"id\": \"../../fuera\"}");
         assertNotEquals("../../fuera", instances.connect(gameDir, 5023).id);
+    }
+
+    @Test
+    void findingDoesNotRegister() throws IOException {
+        Path gameDir = gameDir("a", null);
+        assertTrue(instances.find(gameDir).isEmpty());
+        assertFalse(Files.exists(gameDir.resolve("config")));
+        assertFalse(Files.exists(temp.resolve("hub")));
+        String id = instances.connect(gameDir, 5023).id;
+        assertEquals(id, instances.find(gameDir).orElseThrow().id);
+    }
+
+    @Test
+    void aCopyIsNotFound() throws IOException {
+        Path original = gameDir("a", null);
+        instances.connect(original, 5023);
+        Path copy = gameDir("b", null);
+        Files.createDirectories(copy.resolve("config"));
+        Files.copy(original.resolve("config/blizzard-instance.json"), copy.resolve("config/blizzard-instance.json"));
+        assertTrue(instances.find(copy).isEmpty());
+    }
+
+    @Test
+    void updatesWhatIsInTheFile() throws IOException {
+        InstanceRecord stale = instances.connect(gameDir("a", null), 5023);
+        instances.update(stale, record -> record.lastOrder = 7);
+        InstanceRecord updated = instances.update(stale, record -> record.loadOnStart = false);
+        assertEquals(7, updated.lastOrder);
+        assertFalse(updated.loadOnStart);
+    }
+
+    @Test
+    void unreadableSecondaryFilesAreIgnored() throws IOException {
+        Path gameDir = gameDir("a", null);
+        Files.createDirectories(gameDir.resolve("config"));
+        Files.write(gameDir.resolve("config/blizzard-instance.json"), new byte[] {(byte) 0xFF});
+        Files.createDirectories(temp.resolve("a/instance.cfg"));
+        assertEquals("a", instances.connect(gameDir, 5023).name);
     }
 }
