@@ -1,15 +1,13 @@
 package dev.blizzardmod.core;
 
 import com.google.gson.JsonObject;
-import dev.blizzardmod.BlizzardMod;
-import net.minecraft.client.gui.screens.Screen;
+import dev.blizzardmod.gui.OptionList;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
 /**
  * One utility in the hub. A module with id "foo" uses the lang keys blizzardmod.module.foo and
- * blizzardmod.module.foo.description, and the icon textures/gui/sprites/module/foo.png.
- * Subclasses override read, write and the settings methods when they have options of their own.
+ * blizzardmod.module.foo.description.
+ * Subclasses override read, write and addOptions when they have options of their own.
  */
 public class Module {
     private final String id;
@@ -32,10 +30,6 @@ public class Module {
         return Component.translatable("blizzardmod.module." + id + ".description");
     }
 
-    public final Identifier icon() {
-        return BlizzardMod.id("module/" + id);
-    }
-
     public final boolean enabled() {
         return enabled;
     }
@@ -48,12 +42,8 @@ public class Module {
     public void initialize() {
     }
 
-    public boolean hasSettings() {
-        return false;
-    }
-
-    public Screen createSettingsScreen(Screen parent) {
-        return parent;
+    /** Adds the module's own options to the menu, below its on/off switch. */
+    public void addOptions(OptionList options) {
     }
 
     protected void read(JsonObject saved) {

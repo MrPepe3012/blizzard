@@ -2,8 +2,8 @@ package dev.blizzardmod.crosshair;
 
 import com.google.gson.JsonObject;
 import dev.blizzardmod.core.Module;
+import dev.blizzardmod.gui.OptionList;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.RenderPipelines;
 
 public final class CrosshairModule extends Module {
@@ -69,13 +69,8 @@ public final class CrosshairModule extends Module {
     }
 
     @Override
-    public boolean hasSettings() {
-        return true;
-    }
-
-    @Override
-    public Screen createSettingsScreen(Screen parent) {
-        return new CrosshairScreen(parent, this);
+    public void addOptions(OptionList options) {
+        CrosshairOptions.add(this, options);
     }
 
     @Override

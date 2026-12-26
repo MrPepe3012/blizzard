@@ -5,6 +5,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzardmod.BlizzardMod;
 import dev.blizzardmod.core.Module;
 import dev.blizzardmod.core.Modules;
+import dev.blizzardmod.gui.OptionList;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -14,7 +15,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -39,22 +39,6 @@ public final class MomentumModule extends Module {
 
     public MomentumModule() {
         super("momentum", true);
-    }
-
-    public boolean underCrosshair() {
-        return underCrosshair;
-    }
-
-    public void setUnderCrosshair(boolean underCrosshair) {
-        this.underCrosshair = underCrosshair;
-    }
-
-    public boolean showJump() {
-        return showJump;
-    }
-
-    public void setShowJump(boolean showJump) {
-        this.showJump = showJump;
     }
 
     @Override
@@ -175,13 +159,11 @@ public final class MomentumModule extends Module {
     }
 
     @Override
-    public boolean hasSettings() {
-        return true;
-    }
-
-    @Override
-    public Screen createSettingsScreen(Screen parent) {
-        return new MomentumScreen(parent, this);
+    public void addOptions(OptionList options) {
+        options.choice("blizzardmod.momentum.position",
+                () -> Component.translatable("blizzardmod.momentum.position." + (underCrosshair ? "crosshair" : "corner")),
+                () -> underCrosshair = !underCrosshair);
+        options.toggle("blizzardmod.momentum.jump", () -> showJump, value -> showJump = value);
     }
 
     @Override
