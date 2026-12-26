@@ -27,6 +27,9 @@ java {
 }
 
 test {
+	useJUnitPlatform {
+		excludeTags 'installer'
+	}
 	// The window is drawn without a graphics card. Linux needs a display, such as that of xvfb-run.
 	jvmArgs '--enable-native-access=ALL-UNNAMED', '-Dprism.order=sw'
 	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
@@ -37,4 +40,64 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.main.runtimeClasspath
 	mainClass = 'dev.blizzard.app.Main'
 	jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+def windows = javafxPlatform == 'win'
+def installerFolder = layout.buildDirectory.dir('installer')
+
+/** Everything but JavaFX, which goes in the Java that comes with the app. */
+def programs = tasks.register('programs', Sync) {
+	from jar
+	from(configurations.runtimeClasspath) {
+		exclude 'javafx-*'
+	}
+	into layout.buildDirectory.dir('programs')
+}
+
+tasks.register('installer', Exec) {
+	group = 'distribution'
+	description = 'Packages the app with its own Java: an installer on Windows, and a folder elsewhere.'
+	def jdk = javaToolchains.launcherFor(java.toolchain)
+	def modules = configurations.runtimeClasspath.filter { it.name.endsWith("-${javafxPlatform}.jar") }
+	def output = installerFolder.get().asFile
+	inputs.files(programs, modules, 'packaging')
+	outputs.dir(output)
+	doFirst {
+		delete output
+	}
+	executable = jdk.get().metadata.installationPath.file("bin/jpackage${windows ? '.exe' : ''}").asFile
+	args '--type', windows ? 'msi' : 'app-image',
+			'--name', 'Blizzard',
+			'--app-version', project.version.toString().split(/\+/)[0],
+			'--vendor', 'Blizzard',
+			'--description', 'Blizzard',
+			'--input', layout.buildDirectory.dir('programs').get().asFile,
+			'--main-jar', jar.archiveFileName.get(),
+			'--main-class', 'dev.blizzard.app.Main',
+			'--add-launcher', "Blizzard Sync=${file('packaging/sync.properties')}",
+			'--module-path', modules.asPath,
+			'--add-modules', 'javafx.controls',
+			'--jlink-options', '--strip-debug --no-man-pages --no-header-files --generate-cds-archive',
+			'--java-options', '--enable-native-access=javafx.graphics',
+			'--dest', output
+	if (windows) {
+		args '--icon', file('packaging/blizzard.ico'),
+				'--win-per-user-install', '--win-menu',
+				// The same for every version, so that a newer one replaces the older one.
+				'--win-upgrade-uuid', '3b0c7a52-5f0e-4d0c-9a43-6d1a5cf0e8b1'
+	}
+}
+
+tasks.register('installerTest', Test) {
+	description = 'Installs the app on this computer, uses it and uninstalls it. Only for Windows.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'installer'
+	}
+	dependsOn 'installer'
+	outputs.upToDateWhen { false }
+	testLogging.showStandardStreams = true
+	systemProperty 'blizzard.installer', installerFolder.get().asFile.absolutePath
+	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
 }

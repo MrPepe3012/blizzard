@@ -22,7 +22,18 @@ jobs:
           distribution: temurin
           java-version: 25
       # On demand, because the mod would download Minecraft.
-      - run: .\gradlew.bat :core:test :app:test --configure-on-demand --console=plain
+      - run: .\gradlew.bat :core:test :app:test --configure-on-demand --no-daemon --console=plain
+      - run: .\gradlew.bat :app:installerTest --configure-on-demand --no-daemon --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Blizzard-installer
+          path: app/build/installer/*.msi
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: app/build/screenshots
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
