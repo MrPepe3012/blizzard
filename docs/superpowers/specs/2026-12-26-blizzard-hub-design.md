@@ -1,6 +1,6 @@
 # Blizzard como nexo de las instancias de Prism
 
-Estado: pendiente de aprobación.
+Estado: aprobado el 26 de diciembre de 2026.
 
 ## Qué es y por qué
 
