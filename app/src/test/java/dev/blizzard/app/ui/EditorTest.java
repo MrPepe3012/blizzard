@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.blizzard.app.InstancesModel;
 import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.options.OptionCatalogTest;
 import dev.blizzard.hub.OptionsSync;
@@ -41,10 +40,9 @@ class EditorTest extends ViewTest {
 
     private void show(String language) throws Exception {
         Texts texts = new Texts(Locale.of(language));
-        InstancesModel instances = instances(Optional.of(prism));
         FileWork files = new FileWork();
-        main = open(() -> new MainView(new InstancesView(instances, texts, files),
-                new OptionsView(new OptionsModel(hub, instances), texts, files), texts));
+        main = open(() -> new MainView(new FoldersView(folders, texts, files),
+                new OptionsView(new OptionsModel(hub, folders), texts, files), folders, texts, files));
         press("nav-options");
         // Once more for the options of the selected state.
         update();
@@ -61,7 +59,7 @@ class EditorTest extends ViewTest {
     /** "Anterior" and then "Real", which has the options of a real game. */
     private void states() throws IOException {
         original = OptionCatalogTest.real().format();
-        pvp = instance("PvP 26.3", "26.3", "net.fabricmc.fabric-loader", original);
+        pvp = added("PvP 26.3", "26.3", FABRIC, original);
         OptionsSync sync = OptionsSync.connect(hub, pvp, 5023);
         sync.save("Anterior");
         sync.save("Real");
@@ -194,8 +192,8 @@ class EditorTest extends ViewTest {
     @Test
     void savesACopyThatIsUsedEverywhere() throws Exception {
         states();
-        Path other = instance("Otra", "26.3", null, "version:5023\nfov:0.9\n");
-        OptionsSync.connect(hub, other, 5023);
+        Path other = added("Otra", "26.3", null, "version:5023\nfov:0.9\n");
+        open.add(other);
         show("es");
         SavedState base = latest();
         type("key_key.jump", KeyCode.J);
@@ -212,7 +210,7 @@ class EditorTest extends ViewTest {
         assertEquals(original, store.read(base).format());
         assertEquals("Con salto en J", text("name"));
         assertFalse(isChanged());
-        assertEquals("Guardado. Las instancias sincronizadas usarán «Con salto en J».", text("notice"));
+        assertEquals("Guardado. Las carpetas activadas usarán «Con salto en J».", text("notice"));
         assertEquals(saved, OptionsSync.peek(hub, other).orElseThrow().pending().orElseThrow());
         assertEquals("version:5023\nfov:0.9\n", Files.readString(other.resolve("options.txt")));
     }
@@ -321,7 +319,7 @@ class EditorTest extends ViewTest {
         assertEquals(List.of("Real"), onScreen(() -> view.lookupAll(".state").stream().map(ToggleButton.class::cast)
                 .filter(ToggleButton::isSelected).map(ToggleButton::getText).toList()));
 
-        press("nav-instances");
+        press("nav-folders");
         assertNotNull(onScreen(() -> view.lookup("#dialog")));
         assertTrue(onScreen(() -> ((ToggleButton) find("nav-options")).isSelected()));
         press("cancel");

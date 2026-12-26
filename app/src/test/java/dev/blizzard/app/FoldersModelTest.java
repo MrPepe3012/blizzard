@@ -1,0 +1,320 @@
+package dev.blizzard.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.blizzard.app.FoldersModel.Added;
+import dev.blizzard.app.FoldersModel.ModState;
+import dev.blizzard.app.FoldersModel.Row;
+import dev.blizzard.app.FoldersModel.Status;
+import dev.blizzard.app.folders.TestMods;
+import dev.blizzard.hub.HubFolder;
+import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.StateStore;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class FoldersModelTest {
+    private static final String OPTIONS = "version:5023\nfov:0.0\n";
+    private static final String JAR = "mods/Blizzard-1.7.0+26.3.jar";
+
+    @TempDir
+    private Path temp;
+    private HubFolder hub;
+    private FoldersModel model;
+    private final Set<Path> open = new HashSet<>();
+
+    @BeforeEach
+    void setUp() throws IOException {
+        hub = new HubFolder(temp.resolve("hub"));
+        model = new FoldersModel(hub, TestMods.installer(temp.resolve("bundle")), open::contains);
+    }
+
+    /** A folder that was last opened with a version, such as "26.3 with Fabric Loader 0.19.5". */
+    private Path folder(String name, String version) throws IOException {
+        Path folder = Files.createDirectories(temp.resolve(name).resolve(".minecraft"));
+        Files.writeString(folder.resolve("options.txt"), OPTIONS);
+        open(folder, version);
+        return folder;
+    }
+
+    private static void open(Path folder, String version) throws IOException {
+        Files.createDirectories(folder.resolve("logs"));
+        Files.writeString(folder.resolve("logs/latest.log"), "Loading Minecraft " + version + "\n");
+    }
+
+    private Path fabric(String name) throws IOException {
+        return folder(name, "26.3 with Fabric Loader 0.19.5");
+    }
+
+    private Path old(String name) throws IOException {
+        return folder(name, "1.20.1 with Fabric Loader 0.15.0");
+    }
+
+    private void save(String name, String fov) throws IOException {
+        Path other = Files.createDirectories(temp.resolve("otra parte"));
+        Files.writeString(other.resolve("options.txt"), "version:5023\nfov:" + fov + "\n");
+        OptionsSync.connect(hub, other, 5023).save(name);
+        model.remove(row("otra parte").folder());
+    }
+
+    private Row row(String name) throws IOException {
+        return model.read().stream().filter(row -> row.folder().name().equals(name)).findFirst().orElseThrow();
+    }
+
+    private static String options(Path folder) throws IOException {
+        return Files.readString(folder.resolve("options.txt"));
+    }
+
+    private static boolean hasMod(Path folder) {
+        return Files.exists(folder.resolve(JAR));
+    }
+
+    @Test
+    void addingAFolderInstallsTheMod() throws IOException {
+        Path folder = fabric("PvP");
+        assertEquals(Added.DONE, model.add(folder.getParent()));
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        assertEquals(ModState.INSTALLED, row("PvP").mod());
+        assertEquals(Status.WAITING, row("PvP").status());
+        assertTrue(row("PvP").isSynchronized());
+        assertEquals(folder, row("PvP").folder().gameDir());
+        try (var copies = Files.list(hub.root().resolve("backups/options"))) {
+            assertEquals(OPTIONS, Files.readString(copies.findFirst().orElseThrow()));
+        }
+        assertEquals(1, model.read().size());
+        model.add(folder);
+        assertEquals(1, model.read().size());
+    }
+
+    @Test
+    void rejectsOtherFolders() throws IOException {
+        Files.createDirectories(temp.resolve("fotos"));
+        assertEquals(Added.NOT_MINECRAFT, model.add(temp.resolve("fotos")));
+        assertEquals(List.of(), model.read());
+    }
+
+    @Test
+    void withTheModItIsTheModThatLoadsTheOptions() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        save("Mis controles", "0.5");
+        model.synchronize();
+        assertEquals(OPTIONS, options(folder));
+        assertEquals(Status.PENDING, row("PvP").status());
+        assertEquals("Mis controles", row("PvP").save());
+    }
+
+    @Test
+    void withoutTheModItWaitsUntilTheGameIsClosed() throws IOException {
+        Path folder = old("Survival");
+        model.add(folder);
+        open.add(folder);
+        save("Mis controles", "0.5");
+        model.synchronize();
+        assertEquals(OPTIONS, options(folder));
+        assertEquals(Status.PENDING, row("Survival").status());
+        assertEquals(ModState.OTHER, row("Survival").mod());
+        open.clear();
+        model.synchronize();
+        assertEquals("version:5023\nfov:0.5\n", options(folder));
+        assertEquals(Status.UP_TO_DATE, row("Survival").status());
+        assertFalse(hasMod(folder));
+        // What it had is kept.
+        assertTrue(new StateStore(hub).list().stream().anyMatch(state -> state.automatic()
+                && state.instanceName().equals("Survival")));
+    }
+
+    @Test
+    void followsTheVersionOfTheFolder() throws IOException {
+        Path folder = old("Cambia");
+        model.add(folder);
+        model.synchronize();
+        assertFalse(hasMod(folder));
+        open(folder, "26.3 with Fabric Loader 0.19.5");
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        open(folder, "26.4 with Fabric Loader 0.19.5");
+        open.add(folder);
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        open.clear();
+        model.synchronize();
+        assertFalse(hasMod(folder));
+    }
+
+    /** Without a loader it does no harm, and it will be needed again. */
+    @Test
+    void aGameWithoutLoaderDoesNotRemoveTheMod() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        model.synchronize();
+        Files.writeString(folder.resolve("logs/latest.log"), "Setting user: x\n");
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    @Test
+    void updatesTheModOnceTheGameIsClosed() throws IOException {
+        Path folder = fabric("PvP");
+        Path before = folder.resolve("mods/viejo.jar");
+        TestMods.jar(before, "blizzard", "1.6.0+26.3", "~26.3", ">=0.18.4");
+        OptionsSync.connect(hub, folder, 5023);
+        open.add(folder);
+        model.synchronize();
+        assertTrue(Files.exists(before));
+        open.clear();
+        model.synchronize();
+        assertFalse(Files.exists(before));
+        assertTrue(hasMod(folder));
+    }
+
+    @Test
+    void doesNotInstallAgainWhatTheUserRemoved() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        model.synchronize();
+        Files.delete(folder.resolve(JAR));
+        model.synchronize();
+        assertFalse(hasMod(folder));
+        assertEquals(ModState.REMOVED, row("PvP").mod());
+        model.setSynchronized(row("PvP").folder(), false);
+        model.synchronize();
+        assertFalse(hasMod(folder));
+        assertEquals(Status.OFF, row("PvP").status());
+        model.setSynchronized(row("PvP").folder(), true);
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    @Test
+    void asksIfOtherVersionsWouldStopWorking() throws IOException {
+        Path folder = Files.createDirectories(temp.resolve("Roaming/.minecraft"));
+        for (String version : List.of("26.3", "1.20.1")) {
+            Files.createDirectories(folder.resolve("versions/f" + version));
+            Files.writeString(folder.resolve("versions/f" + version + "/f" + version + ".json"), "{\"inheritsFrom\":\""
+                    + version + "\",\"libraries\":[{\"name\":\"net.fabricmc:fabric-loader:0.19.5\"}]}");
+        }
+        assertEquals(Added.ASK, model.add(folder));
+        model.synchronize();
+        assertFalse(hasMod(folder));
+        Row row = row("Minecraft");
+        assertEquals(ModState.SHARED, row.mod());
+        model.decline(row.folder());
+        model.synchronize();
+        assertFalse(hasMod(folder));
+        assertEquals(Added.ASK, model.setSynchronized(row.folder(), true));
+        model.install(row.folder());
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    @Test
+    void removingAFolderLeavesItAsItWas() throws IOException {
+        Path folder = fabric("PvP");
+        TestMods.jar(folder.resolve("mods/sodium.jar"), "sodium", "1", "*", "*");
+        model.add(folder);
+        model.synchronize();
+        open.add(folder);
+        assertFalse(model.remove(row("PvP").folder()));
+        assertTrue(hasMod(folder));
+        open.clear();
+        assertTrue(model.remove(row("PvP").folder()));
+        assertFalse(hasMod(folder));
+        assertTrue(Files.exists(folder.resolve("mods/sodium.jar")));
+        assertEquals(OPTIONS, options(folder));
+        assertEquals(List.of(), model.read());
+        model.synchronize();
+        assertEquals(List.of(), model.read());
+    }
+
+    @Test
+    void savesFromAFolderWithoutTheMod() throws IOException {
+        Path one = old("Uno");
+        Path other = old("Otro");
+        model.add(one);
+        model.add(other);
+        Files.writeString(one.resolve("options.txt"), "version:3465\nfov:0.75\n");
+        model.save(row("Uno").folder(), "De Uno");
+        model.synchronize();
+        assertEquals("De Uno", new StateStore(hub).latestSave().orElseThrow().name());
+        assertTrue(options(other).contains("fov:0.75"), options(other));
+        assertEquals(Status.UP_TO_DATE, row("Uno").status());
+    }
+
+    @Test
+    void aFolderThatIsGoneCanBeRemoved() throws IOException {
+        Path folder = old("Externo");
+        model.add(folder);
+        Path aside = temp.resolve("aside");
+        Files.move(folder.getParent(), aside);
+        model.synchronize();
+        assertEquals(Status.MISSING, row("Externo").status());
+        Files.move(aside, folder.getParent());
+        assertEquals(Status.WAITING, row("Externo").status());
+        Files.move(folder.getParent(), aside);
+        assertTrue(model.remove(row("Externo").folder()));
+        assertEquals(List.of(), model.read());
+    }
+
+    /** Some people delete the whole folder to start again. */
+    @Test
+    void survivesLosingItsConfigFolder() throws IOException {
+        Path folder = old("PvP");
+        model.add(folder);
+        model.setSynchronized(row("PvP").folder(), false);
+        Files.delete(folder.resolve("config/blizzard-instance.json"));
+        model.synchronize();
+        assertEquals(1, model.read().size());
+        assertEquals(Status.OFF, row("PvP").status());
+        Files.delete(folder.resolve("config/blizzard-instance.json"));
+        OptionsSync.connect(hub, folder, 5023);
+        model.synchronize();
+        assertEquals(1, model.read().size());
+    }
+
+    @Test
+    void oneFailureDoesNotStopTheOthers() throws IOException {
+        Path broken = fabric("A roto");
+        Path fine = fabric("B bien");
+        model.add(broken);
+        model.add(fine);
+        Files.writeString(broken.resolve("mods"), "no es una carpeta");
+        model.synchronize();
+        assertTrue(hasMod(fine));
+        assertFalse(row("A roto").error().isEmpty());
+        Files.delete(broken.resolve("mods"));
+        model.synchronize();
+        assertTrue(hasMod(broken));
+        assertEquals("", row("A roto").error());
+    }
+
+    @Test
+    void requestsReachEveryActiveFolder() throws IOException {
+        Path on = old("Activa");
+        Path off = old("Apagada");
+        model.add(on);
+        model.add(off);
+        model.setSynchronized(row("Apagada").folder(), false);
+        save("Mis controles", "0.5");
+        model.requestEverywhere(new StateStore(hub).latestSave().orElseThrow());
+        model.synchronize();
+        assertTrue(options(on).contains("fov:0.5"));
+        assertEquals(OPTIONS, options(off));
+        // Asked for by hand, even if it is off.
+        OptionsSync.peek(hub, off).orElseThrow().requestLoad(new StateStore(hub).latestSave().orElseThrow());
+        assertEquals(Status.PENDING, row("Apagada").status());
+        model.synchronize();
+        assertTrue(options(off).contains("fov:0.5"));
+        assertEquals(Status.OFF, row("Apagada").status());
+    }
+}

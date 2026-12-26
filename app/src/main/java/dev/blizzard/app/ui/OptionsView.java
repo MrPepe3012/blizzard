@@ -13,14 +13,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /** The saved options, and what can be done with each of them. */
-final class OptionsView extends StackPane implements StateDetail.Actions {
+final class OptionsView extends Section implements StateDetail.Actions {
     @FunctionalInterface
     private interface Action {
         void run() throws IOException;
@@ -38,7 +37,6 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
     private final StateDetail detail;
     private final Label notice = new Label();
     private final Button undo = new Button();
-    private final BorderPane content = new BorderPane();
     private Snapshot shown = new Snapshot(List.of(), List.of());
     private SavedState selected;
 
@@ -89,8 +87,6 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
         content.setLeft(list);
         content.setCenter(new StackPane(detail, empty));
         content.setBottom(footer);
-        getChildren().add(content);
-        getStylesheets().add(OptionsView.class.getResource("blizzard.css").toExternalForm());
     }
 
     /** Shows what has changed on the disk. The result is done once it is on the screen. */
@@ -215,21 +211,6 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
         refresh();
     }
 
-    private void open(Dialog dialog) {
-        closeDialog();
-        StackPane layer = new StackPane(dialog);
-        layer.getStyleClass().add("dialog-layer");
-        // Also for the keyboard.
-        content.setDisable(true);
-        getChildren().add(layer);
-        dialog.requestFocus();
-    }
-
-    private void closeDialog() {
-        getChildren().setAll(content);
-        content.setDisable(false);
-    }
-
     @Override
     public void loadIn(SavedState state) {
         files.run(() -> model.targets(state), targets -> open(new LoadDialog(texts, texts.name(state), targets,
@@ -247,7 +228,7 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
 
     @Override
     public void saveAs(SavedState state, OptionsFile edited) {
-        open(new SaveDialog(texts, state.name(), name -> {
+        open(new SaveDialog(texts, state.name(), texts.get("save.help"), name -> {
             showNotice("", false);
             files.run(() -> model.saveEdited(name, state, edited), saved -> {
                 detail.discardChanges();

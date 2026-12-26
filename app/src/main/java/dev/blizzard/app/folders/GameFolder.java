@@ -32,14 +32,14 @@ public final class GameFolder {
             "logs/latest.log", CURSEFORGE_FILE);
     private static final Map<String, String> PRISM_LOADERS = Map.of(
             "net.fabricmc.fabric-loader", GameVersion.FABRIC,
-            "org.quiltmc.quilt-loader", "Quilt",
+            "org.quiltmc.quilt-loader", GameVersion.QUILT,
             "net.neoforged", "NeoForge",
             "net.minecraftforge", "Forge");
     private static final Map<String, String> CURSEFORGE_LOADERS = Map.of("fabric", GameVersion.FABRIC,
-            "quilt", "Quilt", "neoforge", "NeoForge", "forge", "Forge");
+            "quilt", GameVersion.QUILT, "neoforge", "NeoForge", "forge", "Forge");
     private static final Map<String, String> LIBRARIES = Map.of(
             "net.fabricmc:fabric-loader", GameVersion.FABRIC,
-            "org.quiltmc:quilt-loader", "Quilt",
+            "org.quiltmc:quilt-loader", GameVersion.QUILT,
             "net.neoforged.fancymodloader:loader", "NeoForge",
             "net.minecraftforge:fmlloader", "Forge",
             "net.minecraftforge:forge", "Forge");
@@ -69,7 +69,9 @@ public final class GameFolder {
             return Optional.empty();
         }
         boolean prism = Files.exists(chosen.resolve(PRISM_FILE));
-        if (!prism && isGame(chosen)) {
+        boolean insidePrism = NAMES.contains(String.valueOf(chosen.getFileName()))
+                && Files.exists(chosen.resolveSibling(PRISM_FILE));
+        if (!prism && (insidePrism || isGame(chosen))) {
             return Optional.of(chosen);
         }
         Optional<Path> inside = NAMES.stream().map(chosen::resolve).filter(Files::isDirectory)

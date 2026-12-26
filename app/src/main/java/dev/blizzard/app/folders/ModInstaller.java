@@ -113,14 +113,30 @@ public final class ModInstaller {
                 ? depends.get(name).getAsString().replaceAll("^[~>=^ ]+|-$", "") : "";
     }
 
+    /** What the mod works with, such as "Fabric 26.3". */
+    public String requirement() {
+        return (GameVersion.FABRIC + " " + bundled(BLIZZARD).map(Mod::minecraft).orElse("")).strip();
+    }
+
+    /** Whether the mod would stop every version that uses a folder from opening. */
+    public boolean prevents(List<GameVersion> versions) {
+        Optional<Mod> mod = bundled(BLIZZARD);
+        return mod.isPresent() && versions.stream().anyMatch(version -> !version.loader().isEmpty())
+                && versions.stream().noneMatch(version -> isFor(version, mod.get())
+                && (version.loader().equals(GameVersion.FABRIC) || version.loader().equals(GameVersion.QUILT)));
+    }
+
+    private static boolean isFor(GameVersion version, Mod mod) {
+        return (version.minecraft() + ".").startsWith(mod.minecraft() + ".");
+    }
+
     public Support support(List<GameVersion> versions) {
         if (versions.isEmpty()) {
             return Support.UNKNOWN;
         }
         Optional<Mod> mod = bundled(BLIZZARD);
         List<GameVersion> ready = versions.stream().filter(version -> mod.isPresent()
-                && version.loader().equals(GameVersion.FABRIC)
-                && (version.minecraft() + ".").startsWith(mod.get().minecraft() + ".")).toList();
+                && version.loader().equals(GameVersion.FABRIC) && isFor(version, mod.get())).toList();
         if (ready.isEmpty()) {
             return Support.OTHER;
         }

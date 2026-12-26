@@ -2,11 +2,8 @@ package dev.blizzard.app.ui;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import dev.blizzard.app.InstancesModel;
-import dev.blizzard.app.PrismLocation;
-import dev.blizzard.app.prism.LaunchHook;
-import dev.blizzard.app.prism.PrismFolder;
-import dev.blizzard.app.prism.TestHooks;
+import dev.blizzard.app.FoldersModel;
+import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
 import java.awt.image.BufferedImage;
@@ -14,8 +11,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import javafx.application.Platform;
@@ -32,18 +30,18 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The real window, with a sample folder of Prism Launcher. */
+/** The real window, with sample folders. */
 abstract class ViewTest {
     static final int WIDTH = 920;
     static final int HEIGHT = 580;
-    static final String HEADER = "[General]\nConfigVersion=1.3\n";
+    static final String FABRIC = "net.fabricmc.fabric-loader";
 
     @TempDir
     Path temp;
     HubFolder hub;
-    PrismFolder prism;
-    boolean prismOpen;
-    boolean broken;
+    FoldersModel folders;
+    /** The folders whose game is open. */
+    final Set<Path> open = new HashSet<>();
     Parent view;
     private Stage stage;
 
@@ -60,8 +58,7 @@ abstract class ViewTest {
     @BeforeEach
     void setUp() throws IOException {
         hub = new HubFolder(temp.resolve("hub"));
-        prism = new PrismFolder(Files.createDirectories(temp.resolve("prism")));
-        Files.writeString(prism.config(), HEADER);
+        folders = new FoldersModel(hub, TestMods.installer(temp.resolve("bundle")), open::contains);
     }
 
     @AfterEach
@@ -80,30 +77,36 @@ abstract class ViewTest {
         return task.get();
     }
 
+    Path gameDir(String name) {
+        return temp.resolve("instances").resolve(name).resolve("minecraft");
+    }
+
+    /** A folder as Prism Launcher makes them, which is not in the list yet. */
     Path instance(String name, String version, String loader, String options) throws IOException {
-        Path root = Files.createDirectories(prism.root().resolve("instances").resolve(name));
-        Files.writeString(root.resolve("instance.cfg"), HEADER + "name=" + name + "\n");
-        Files.writeString(root.resolve("mmc-pack.json"), "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\""
-                + version + "\"}" + (loader == null ? "" : ",{\"uid\":\"" + loader + "\",\"version\":\"1\"}") + "]}");
-        Path gameDir = Files.createDirectories(root.resolve("minecraft"));
+        Path gameDir = Files.createDirectories(gameDir(name));
+        Files.writeString(gameDir.resolveSibling("instance.cfg"), "[General]\nname=" + name + "\n");
+        Files.writeString(gameDir.resolveSibling("mmc-pack.json"), "{\"components\":[{\"uid\":\"net.minecraft\","
+                + "\"version\":\"" + version + "\"}" + (loader == null ? "" : ",{\"uid\":\"" + loader
+                + "\",\"version\":\"1\"}") + "]}");
         if (options != null) {
             Files.writeString(gameDir.resolve("options.txt"), options);
         }
         return gameDir;
     }
 
-    void samples() throws IOException {
-        Path recent = instance("PvP 26.3", "26.3", "net.fabricmc.fabric-loader", "version:5023\nfov:0.5\n");
-        OptionsSync.connect(hub, recent, 5023).save("Mis controles");
-        instance("Pruebas", "1.20.1", null, "version:3465\nfov:0.0\n");
-        instance("Skyblock", "1.8.9", "net.minecraftforge", "fov:0.0\nkey_key.jump:57\n");
+    /** One that is in the list. */
+    Path added(String name, String version, String loader, String options) throws IOException {
+        Path gameDir = instance(name, version, loader, options);
+        folders.add(gameDir);
+        return gameDir;
     }
 
-    LaunchHook hook(PrismFolder folder) {
-        if (broken) {
-            throw new IllegalStateException("disk");
-        }
-        return TestHooks.create(folder, hub, () -> prismOpen);
+    /** "PvP 26.3", which has saved "Mis controles", "Pruebas" and "Skyblock". Their games are open. */
+    void samples() throws IOException {
+        Path recent = added("PvP 26.3", "26.3", FABRIC, "version:5023\nfov:0.5\n");
+        OptionsSync.connect(hub, recent, 5023).save("Mis controles");
+        open.add(added("Pruebas", "1.20.1", null, "version:3465\nfov:0.0\n"));
+        open.add(added("Skyblock", "1.8.9", "net.minecraftforge", "fov:0.0\nkey_key.jump:57\n"));
     }
 
     /** Reads the folders again and waits until the result is on the screen. */
@@ -116,10 +119,6 @@ abstract class ViewTest {
             view.layout();
             return null;
         });
-    }
-
-    InstancesModel instances(Optional<PrismFolder> byDefault) {
-        return new InstancesModel(hub, new PrismLocation(hub, byDefault), this::hook);
     }
 
     <T extends Parent> T open(Callable<T> create) throws Exception {

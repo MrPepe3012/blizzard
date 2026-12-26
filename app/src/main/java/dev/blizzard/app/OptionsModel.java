@@ -1,6 +1,6 @@
 package dev.blizzard.app;
 
-import dev.blizzard.app.prism.PrismInstance;
+import dev.blizzard.app.FoldersModel.Folder;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsMerge;
@@ -15,12 +15,12 @@ import java.util.Optional;
 
 /** What the options section shows and does. */
 public final class OptionsModel {
-    /** Every state, latest first. The first save is the one that the instances take when they are opened. */
+    /** Every state, latest first. The first save is the one that the folders take. */
     public record Snapshot(List<SavedState> saves, List<SavedState> automatic) {
     }
 
-    /** An instance that can load a state, other than the options that its version does not have. */
-    public record Target(PrismInstance instance, Kind kind, List<String> omitted) {
+    /** A folder that can load a state, other than the options that its version does not have. */
+    public record Target(Folder folder, Kind kind, List<String> omitted) {
         public enum Kind {
             READY,
             /** It takes the state the second time that it is opened: until then, its version is unknown. */
@@ -29,21 +29,14 @@ public final class OptionsModel {
         }
     }
 
-    /**
-     * @param inactive  how many instances have never been synchronized, and so have no copy of their options
-     * @param connected whether instances without the mod can load anything
-     */
-    public record Targets(List<Target> targets, int inactive, boolean connected) {
-    }
-
     private final HubFolder hub;
     private final StateStore states;
-    private final InstancesModel instances;
+    private final FoldersModel folders;
 
-    public OptionsModel(HubFolder hub, InstancesModel instances) {
+    public OptionsModel(HubFolder hub, FoldersModel folders) {
         this.hub = hub;
         this.states = new StateStore(hub);
-        this.instances = instances;
+        this.folders = folders;
     }
 
     public Snapshot read() throws IOException {
@@ -68,65 +61,59 @@ public final class OptionsModel {
         states.restore(state.id());
     }
 
-    /** Makes it the latest save, which instances load when they open, and asks those that are open to load it now. */
+    /** Makes it the latest save, which every synchronized folder loads as soon as it can. */
     public void useEverywhere(SavedState state) throws IOException {
-        instances.requestEverywhere(states.useEverywhere(state));
+        folders.requestEverywhere(states.useEverywhere(state));
     }
 
     /** Saves an edited copy of a state, even if that one no longer exists, and uses it as {@link #useEverywhere}. */
     public SavedState saveEdited(String name, SavedState base, OptionsFile edited) throws IOException {
         SavedState saved = states.saveEdited(name, base, edited);
-        instances.requestEverywhere(saved);
+        folders.requestEverywhere(saved);
         return saved;
     }
 
-    public Targets targets(SavedState state) throws IOException {
-        // Otherwise it would seem that the instances are damaged.
+    public List<Target> targets(SavedState state) throws IOException {
+        // Otherwise it would seem that the folders are damaged.
         states.read(state);
-        InstancesModel.Snapshot snapshot = instances.read();
         List<Target> targets = new ArrayList<>();
-        int inactive = 0;
-        for (InstancesModel.Row row : snapshot.rows()) {
-            PrismInstance instance = row.instance();
+        for (FoldersModel.Row row : folders.read()) {
+            Folder folder = row.folder();
             try {
-                Optional<OptionsSync> sync = OptionsSync.peek(hub, instance.gameDir());
-                if (sync.isEmpty()) {
-                    inactive++;
-                } else {
-                    targets.add(new Target(instance, sync.get().isReadyFor(state) ? Target.Kind.READY
-                            : Target.Kind.NEW, sync.get().omitted(state)));
-                }
+                OptionsSync sync = OptionsSync.peek(hub, folder.gameDir()).orElseThrow();
+                targets.add(new Target(folder, sync.isReadyFor(state) ? Target.Kind.READY : Target.Kind.NEW,
+                        sync.omitted(state)));
             } catch (IOException | RuntimeException e) {
-                targets.add(new Target(instance, Target.Kind.UNREADABLE, List.of()));
+                targets.add(new Target(folder, Target.Kind.UNREADABLE, List.of()));
             }
         }
-        return new Targets(targets, inactive, snapshot.connected());
+        return targets;
     }
 
-    /** Asks these instances to load a state: at once if they are open with the mod, or else when they are opened. */
-    public void loadIn(SavedState state, List<PrismInstance> chosen) throws IOException {
-        for (PrismInstance instance : chosen) {
-            Optional<OptionsSync> sync = OptionsSync.peek(hub, instance.gameDir());
+    /** Asks these folders to load a state as soon as they can. */
+    public void loadIn(SavedState state, List<Folder> chosen) throws IOException {
+        for (Folder folder : chosen) {
+            Optional<OptionsSync> sync = OptionsSync.peek(hub, folder.gameDir());
             if (sync.isPresent()) {
                 sync.get().requestLoad(state);
             }
         }
     }
 
-    /** What a state can be compared with: every other state, saves first, and the instances that are in use. */
+    /** What a state can be compared with: every other state, saves first, and the folders. */
     public List<Object> comparable(SavedState state) throws IOException {
         Snapshot all = read();
         List<Object> others = new ArrayList<>(all.saves());
         others.addAll(all.automatic());
         others.removeIf(other -> ((SavedState) other).id().equals(state.id()));
-        targets(state).targets().forEach(target -> others.add(target.instance()));
+        folders.read().forEach(row -> others.add(row.folder()));
         return others;
     }
 
-    /** Compares a state with another one or with the current options of an instance. */
+    /** Compares a state with another one or with the current options of a folder. */
     public List<Difference> compare(SavedState state, Object other) throws IOException {
-        OptionsFile options = other instanceof PrismInstance instance
-                ? OptionsFile.read(instance.gameDir().resolve("options.txt")) : states.read((SavedState) other);
+        OptionsFile options = other instanceof Folder folder
+                ? OptionsFile.read(folder.gameDir().resolve("options.txt")) : states.read((SavedState) other);
         return OptionsMerge.differences(states.read(state), options);
     }
 }

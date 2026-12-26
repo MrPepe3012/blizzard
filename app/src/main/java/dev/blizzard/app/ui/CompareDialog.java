@@ -1,6 +1,6 @@
 package dev.blizzard.app.ui;
 
-import dev.blizzard.app.prism.PrismInstance;
+import dev.blizzard.app.FoldersModel.Folder;
 import dev.blizzard.hub.OptionsMerge.Difference;
 import dev.blizzard.hub.SavedState;
 import java.util.List;
@@ -13,7 +13,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.util.StringConverter;
 
-/** Shows what is different between a state and another one, or an instance. */
+/** Shows what is different between a state and another one, or a folder. */
 final class CompareDialog extends Dialog {
     private static final double LIST_HEIGHT = 320;
     private static final double[] COLUMNS = {40, 30, 30};
@@ -24,7 +24,7 @@ final class CompareDialog extends Dialog {
     private final ComboBox<Object> other = new ComboBox<>();
     private final GridPane differences = new GridPane();
 
-    /** The others are either saved states or instances. */
+    /** The others are either saved states or folders. */
     CompareDialog(Texts texts, FileWork files, SavedState state, List<Object> others,
             Function<Object, Callable<List<Difference>>> compare, Runnable onClose) {
         super(texts.get("compare.title", texts.name(state)), onClose);
@@ -68,7 +68,7 @@ final class CompareDialog extends Dialog {
     }
 
     private String name(Object item) {
-        return item instanceof PrismInstance instance ? texts.get("compare.instance", instance.name())
+        return item instanceof Folder folder ? texts.get("compare.folder", folder.name())
                 : texts.name((SavedState) item);
     }
 

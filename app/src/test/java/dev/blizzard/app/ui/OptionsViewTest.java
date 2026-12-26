@@ -30,7 +30,7 @@ class OptionsViewTest extends ViewTest {
     private Path pvp;
 
     private void show(String language) throws Exception {
-        options = open(() -> new OptionsView(new OptionsModel(hub, instances(Optional.of(prism))),
+        options = open(() -> new OptionsView(new OptionsModel(hub, folders),
                 new Texts(Locale.of(language)), new FileWork()));
         update();
     }
@@ -46,7 +46,7 @@ class OptionsViewTest extends ViewTest {
 
     /** Three saves, the last one "Mis controles", and an automatic state. */
     private void states() throws IOException {
-        pvp = instance("PvP 26.3", "26.3", "net.fabricmc.fabric-loader", "version:5023\nfov:0.1\n");
+        pvp = added("PvP 26.3", "26.3", FABRIC, "version:5023\nfov:0.1\n");
         OptionsSync sync = OptionsSync.connect(hub, pvp, 5023);
         sync.save("Para grabar");
         Files.writeString(pvp.resolve("options.txt"), "version:5023\nfov:0.2\n");
@@ -110,7 +110,7 @@ class OptionsViewTest extends ViewTest {
     @Test
     void explainsHowToStart() throws Exception {
         show("es");
-        assertEquals("Aún no hay opciones guardadas. Pulse SAVE en las opciones de Minecraft, en una instancia con el mod.",
+        assertEquals("Aún no hay opciones guardadas. Pulse SAVE en las opciones de Minecraft, o en una carpeta de esta aplicación.",
                 text("empty"));
         assertFalse(onScreen(() -> find("detail").isVisible()));
         screenshot("options-empty-es");
@@ -147,15 +147,15 @@ class OptionsViewTest extends ViewTest {
     @Test
     void usesAStateEverywhere() throws Exception {
         states();
-        Path other = instance("Otra", "26.3", null, "version:5023\nfov:0.9\n");
-        Path off = instance("Apagada", "26.3", null, "version:5023\nfov:0.9\n");
+        Path other = added("Otra", "26.3", null, "version:5023\nfov:0.9\n");
+        Path off = added("Apagada", "26.3", null, "version:5023\nfov:0.9\n");
         OptionsSync.connect(hub, other, 5023);
         OptionsSync.connect(hub, off, 5023).setLoadsOnStart(false);
         show("es");
         select("Para grabar");
         press("useEverywhere");
         assertEquals(List.of("● Para grabar", "Mis controles", "Antes del torneo"), names());
-        assertEquals("Las instancias sincronizadas usarán «Para grabar».", text("notice"));
+        assertEquals("Las carpetas activadas usarán «Para grabar».", text("notice"));
         assertTrue(onScreen(() -> find("useEverywhere").isDisabled()));
         SavedState used = latest().orElseThrow();
         for (Path instance : List.of(pvp, other)) {
@@ -190,8 +190,8 @@ class OptionsViewTest extends ViewTest {
 
     @Test
     void scrollsThroughManyStates() throws Exception {
-        instance("PvP", "26.3", null, "version:5023\nfov:0.1\n");
-        OptionsSync sync = OptionsSync.connect(hub, prism.root().resolve("instances/PvP/minecraft"), 5023);
+        added("PvP", "26.3", null, "version:5023\nfov:0.1\n");
+        OptionsSync sync = OptionsSync.connect(hub, gameDir("PvP"), 5023);
         for (int i = 0; i < 60; i++) {
             sync.save("Un estado con un nombre bastante largo " + i);
         }
@@ -205,25 +205,17 @@ class OptionsViewTest extends ViewTest {
         return onScreen(() -> String.join("|", texts(find(id))));
     }
 
-    private void loadableInstances() throws IOException {
+    private void loadableFolders() throws IOException {
         states();
-        instance("Antigua", "1.12.2", null, "version:1343\nfov:0.9\nbobView:false\nkey_key.jump:57\n");
-        instance("Otra", "26.3", null, "version:5023\nfov:0.9\n");
-        instance("Rota", "26.3", null, "version:5023\n");
-        instance("Sin activar", "26.3", null, "version:5023\n");
-        instance("Nunca abierta", "26.3", null, null);
-        for (String name : List.of("Antigua", "Otra", "Rota")) {
-            OptionsSync.connect(hub, gameDir(name), 5023);
-        }
+        added("Antigua", "1.12.2", null, "version:1343\nfov:0.9\nbobView:false\nkey_key.jump:57\n");
+        added("Otra", "26.3", null, "version:5023\nfov:0.9\n");
+        added("Rota", "26.3", null, "version:5023\n");
+        added("Nunca abierta", "26.3", null, null);
         Files.delete(gameDir("Rota").resolve("options.txt"));
         Files.createDirectory(gameDir("Rota").resolve("options.txt"));
         SavedState save = OptionsSync.connect(hub, gameDir("PvP 26.3"), 5023).save("Todo");
         Files.writeString(hub.root().resolve("options/" + save.id() + ".txt"),
                 "version:5023\nfov:0.4\nkey_key.jump:key.keyboard.j\nbobView:true\n");
-    }
-
-    private Path gameDir(String name) {
-        return prism.root().resolve("instances").resolve(name).resolve("minecraft");
     }
 
     private void choose(String instance) throws Exception {
@@ -235,21 +227,21 @@ class OptionsViewTest extends ViewTest {
     }
 
     @Test
-    void loadsAStateInSomeInstances() throws Exception {
-        loadableInstances();
+    void loadsAStateInSomeFolders() throws Exception {
+        loadableFolders();
         show("es");
         press("loadIn");
-        assertEquals(List.of("Antigua", "Otra", "PvP 26.3", "Rota"), onScreen(() -> view.lookupAll(".target").stream()
+        assertEquals(List.of("Antigua", "Nunca abierta", "Otra", "PvP 26.3", "Rota"), onScreen(() -> view.lookupAll(".target").stream()
                 .map(target -> ((CheckBox) target).getText()).toList()));
         assertTrue(onScreen(() -> find("confirm").isDisabled()));
-        assertTrue(dialog("dialog").contains("2 instancias sin activar"), dialog("dialog"));
+        assertTrue(dialog("dialog").contains("Lo cargará después de abrirla una vez"), dialog("dialog"));
         assertTrue(dialog("dialog").contains("No admite 1 opción: Saltar"), dialog("dialog"));
         assertTrue(dialog("dialog").contains("No se pueden leer sus opciones"), dialog("dialog"));
         choose("Antigua");
         choose("Otra");
         screenshot("options-load-in-es");
         press("confirm");
-        assertEquals("«Todo» se cargará en 2 instancias.", text("notice"));
+        assertEquals("«Todo» se cargará en 2 carpetas.", text("notice"));
         assertNull(onScreen(() -> view.lookup("#dialog")));
         for (String name : List.of("Antigua", "Otra")) {
             assertEquals("Todo", OptionsSync.peek(hub, gameDir(name)).orElseThrow().pending().orElseThrow().name());
@@ -259,7 +251,7 @@ class OptionsViewTest extends ViewTest {
 
     @Test
     void canBeCancelled() throws Exception {
-        loadableInstances();
+        loadableFolders();
         show("en");
         press("loadIn");
         choose("Otra");
@@ -269,15 +261,14 @@ class OptionsViewTest extends ViewTest {
     }
 
     @Test
-    void explainsThatNoInstanceIsActive() throws Exception {
+    void explainsThatThereAreNoFolders() throws Exception {
         SavedState state = new StateStore(hub).saveEdited("Suelto",
                 new SavedState("a", "b", "c", "Borrada", Instant.EPOCH, 1, false),
                 new OptionsFile(Map.of("fov", "0.0")));
-        instance("Sin activar", "26.3", null, "version:5023\n");
         show("es");
         assertEquals(state.name(), text("name"));
         press("loadIn");
-        assertTrue(dialog("dialog").contains("Active antes alguna en Instancias"), dialog("dialog"));
+        assertTrue(dialog("dialog").contains("Agregue antes alguna en Carpetas"), dialog("dialog"));
     }
 
     private void compareWith(String other) throws Exception {
@@ -292,20 +283,20 @@ class OptionsViewTest extends ViewTest {
     }
 
     @Test
-    void comparesStatesAndInstances() throws Exception {
-        loadableInstances();
+    void comparesStatesAndFolders() throws Exception {
+        loadableFolders();
         show("es");
         press("compare");
         compareWith("Para grabar");
         assertEquals("Opción|Todo|Para grabar|Campo de visión|86°|74°|Saltar|J|—|Balanceo al andar|Sí|—", dialog("differences"));
         screenshot("options-compare-es");
-        compareWith("PvP 26.3 (instancia)");
-        assertEquals("Opción|Todo|PvP 26.3 (instancia)|Saltar|J|—|Balanceo al andar|Sí|—", dialog("differences"));
-        compareWith("Rota (instancia)");
+        compareWith("PvP 26.3 (carpeta)");
+        assertEquals("Opción|Todo|PvP 26.3 (carpeta)|Saltar|J|—|Balanceo al andar|Sí|—", dialog("differences"));
+        compareWith("Rota (carpeta)");
         assertTrue(dialog("differences").startsWith("Algo ha fallado: "), dialog("differences"));
         Files.writeString(gameDir("Otra").resolve("options.txt"),
                 "version:9\nlastServer:x\nfov:0.4\nbobView:true\nkey_key.jump:key.keyboard.j\n");
-        compareWith("Otra (instancia)");
+        compareWith("Otra (carpeta)");
         assertEquals("Son iguales", dialog("differences"));
         press("close");
         assertNull(onScreen(() -> view.lookup("#dialog")));

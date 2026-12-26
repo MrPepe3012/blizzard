@@ -13,13 +13,11 @@
 .error { -fx-text-fill: #ff7070; }
 .on { -fx-text-fill: accent; }
 .title { -fx-font-size: 18px; }
-.connection { -fx-text-fill: dim; -fx-padding: 4 0 0 0; }
 
 .header { -fx-padding: 14 16 14 16; -fx-spacing: 14; -fx-alignment: center-left;
     -fx-border-color: transparent transparent #2a323b transparent; }
 .footer { -fx-padding: 12 16 14 16; -fx-spacing: 6; -fx-border-color: #2a323b transparent transparent transparent; }
 .location { -fx-spacing: 10; -fx-alignment: center-left; }
-#change { -fx-padding: 2 8 2 8; }
 #empty { -fx-padding: 16; }
 
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
@@ -37,6 +35,11 @@
     -fx-padding: 6 14 6 14; -fx-border-color: transparent; }
 .button:hover { -fx-background-color: rgba(255, 255, 255, 0.18); }
 .button:focus-visible { -fx-border-color: accent; }
+.folder-title { -fx-spacing: 8; }
+.path { -fx-font-size: 12px; }
+.save, .remove { -fx-padding: 4 10 4 10; }
+.remove { -fx-background-color: transparent; -fx-text-fill: dim; }
+.remove:hover { -fx-text-fill: white; }
 
 .switch { -fx-label-padding: 0; -fx-padding: 0; }
 .switch > .box { -fx-background-color: #2a323b; -fx-background-radius: 0; -fx-border-color: line; -fx-padding: 3 21 3 3; }

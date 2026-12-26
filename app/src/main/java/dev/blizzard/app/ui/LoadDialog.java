@@ -1,8 +1,7 @@
 package dev.blizzard.app.ui;
 
+import dev.blizzard.app.FoldersModel.Folder;
 import dev.blizzard.app.OptionsModel.Target;
-import dev.blizzard.app.OptionsModel.Targets;
-import dev.blizzard.app.prism.PrismInstance;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -13,7 +12,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 
-/** Chooses the instances that load a state. */
+/** Chooses the folders that load a state. */
 final class LoadDialog extends Dialog {
     private static final double LIST_HEIGHT = 260;
     private static final double TOOLTIP_WIDTH = 420;
@@ -21,11 +20,11 @@ final class LoadDialog extends Dialog {
     private final Texts texts;
     private final Button confirm;
 
-    LoadDialog(Texts texts, String state, Targets targets, Consumer<List<PrismInstance>> onConfirm,
+    LoadDialog(Texts texts, String state, List<Target> targets, Consumer<List<Folder>> onConfirm,
             Runnable onClose) {
         super(texts.get("loadIn.title", state), onClose);
         this.texts = texts;
-        List<CheckBox> boxes = targets.targets().stream().map(this::box).toList();
+        List<CheckBox> boxes = targets.stream().map(this::box).toList();
         confirm = button("confirm", texts.get("loadIn.confirm"), () -> {
             close();
             onConfirm.accept(chosen(boxes));
@@ -40,7 +39,7 @@ final class LoadDialog extends Dialog {
             VBox rows = new VBox();
             rows.getStyleClass().add("targets");
             for (int i = 0; i < boxes.size(); i++) {
-                rows.getChildren().add(new VBox(boxes.get(i), note(targets.targets().get(i))));
+                rows.getChildren().add(new VBox(boxes.get(i), note(targets.get(i))));
             }
             ScrollPane list = new ScrollPane(rows);
             list.setFitToWidth(true);
@@ -48,19 +47,13 @@ final class LoadDialog extends Dialog {
             list.setMaxHeight(LIST_HEIGHT);
             getChildren().addAll(text(texts.get("loadIn.help"), "dim"), list);
         }
-        if (targets.inactive() > 0) {
-            getChildren().add(text(texts.get("loadIn.inactive", targets.inactive()), "dim"));
-        }
-        if (!targets.connected() && !boxes.isEmpty()) {
-            getChildren().add(text(texts.get("help.disconnected"), "dim"));
-        }
         getChildren().add(buttons(button("cancel", texts.get("cancel"), this::close), confirm));
     }
 
     private CheckBox box(Target target) {
-        CheckBox box = new CheckBox(target.instance().name());
+        CheckBox box = new CheckBox(target.folder().name());
         box.getStyleClass().add("target");
-        box.setUserData(target.instance());
+        box.setUserData(target.folder());
         box.setDisable(target.kind() == Target.Kind.UNREADABLE);
         return box;
     }
@@ -85,7 +78,7 @@ final class LoadDialog extends Dialog {
         return note;
     }
 
-    private static List<PrismInstance> chosen(List<CheckBox> boxes) {
-        return boxes.stream().filter(CheckBox::isSelected).map(box -> (PrismInstance) box.getUserData()).toList();
+    private static List<Folder> chosen(List<CheckBox> boxes) {
+        return boxes.stream().filter(CheckBox::isSelected).map(box -> (Folder) box.getUserData()).toList();
     }
 }

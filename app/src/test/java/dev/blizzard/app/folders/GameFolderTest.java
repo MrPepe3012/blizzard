@@ -39,6 +39,9 @@ class GameFolderTest {
         assertEquals(Optional.of(temp.resolve("perfil")), GameFolder.locate(temp.resolve("perfil")));
         // Prism creates it when the instance is opened for the first time.
         assertEquals(Optional.of(temp.resolve("prism/minecraft")), GameFolder.locate(temp.resolve("prism")));
+        Files.createDirectories(temp.resolve("prism/minecraft"));
+        assertEquals(Optional.of(temp.resolve("prism/minecraft")),
+                GameFolder.locate(temp.resolve("prism/minecraft")));
         assertEquals(Optional.empty(), GameFolder.locate(temp.resolve("fotos")));
         assertEquals(Optional.empty(), GameFolder.locate(temp.resolve("no existe")));
         assertEquals(Optional.empty(), GameFolder.locate(temp.resolve("fotos/perro.png")));

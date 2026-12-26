@@ -1,11 +1,9 @@
 package dev.blizzard.app.ui;
 
-import dev.blizzard.app.InstancesModel;
+import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.OptionsModel;
-import dev.blizzard.app.PrismLocation;
-import dev.blizzard.app.prism.HookCommand;
-import dev.blizzard.app.prism.LaunchHook;
-import dev.blizzard.app.prism.PrismFolder;
+import dev.blizzard.app.folders.ModInstaller;
+import dev.blizzard.app.folders.OpenGames;
 import dev.blizzard.hub.HubFolder;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -24,6 +22,9 @@ import javafx.util.Duration;
 public final class App extends Application {
     private static final Duration REFRESH = Duration.seconds(2);
 
+    /** The folder with the mods, which the installed program knows. */
+    private static final Path MODS = Path.of(System.getProperty("blizzard.mods", "mods"));
+
     private Future<?> reading;
 
     @Override
@@ -31,13 +32,11 @@ public final class App extends Application {
         String system = System.getProperty("os.name");
         Path home = Path.of(System.getProperty("user.home"));
         HubFolder hub = HubFolder.locate(System.getenv(), system, home);
-        PrismLocation location = new PrismLocation(hub, PrismFolder.locate(System.getenv(), system, home));
-        InstancesModel instances = new InstancesModel(hub, location,
-                prism -> new LaunchHook(prism, hub, syncProgram()));
+        FoldersModel folders = new FoldersModel(hub, new ModInstaller(MODS), new OpenGames());
         Texts texts = new Texts(Locale.getDefault(Locale.Category.DISPLAY));
         FileWork files = new FileWork();
-        MainView view = new MainView(new InstancesView(instances, texts, files),
-                new OptionsView(new OptionsModel(hub, instances), texts, files), texts);
+        MainView view = new MainView(new FoldersView(folders, texts, files),
+                new OptionsView(new OptionsModel(hub, folders), texts, files), folders, texts, files);
 
         stage.setTitle("Blizzard");
         stage.getIcons().add(new Image(App.class.getResourceAsStream("icon.png")));
@@ -61,10 +60,4 @@ public final class App extends Application {
         refresh.play();
     }
 
-    /** It is installed next to this program. */
-    private static Path syncProgram() {
-        String program = System.getProperty("jpackage.app-path",
-                ProcessHandle.current().info().command().orElse("."));
-        return Path.of(program).toAbsolutePath().resolveSibling(HookCommand.PROGRAM_NAME);
-    }
 }
