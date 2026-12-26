@@ -114,6 +114,18 @@ class FoldersModelTest {
         assertEquals("Mis controles", row("PvP").save());
     }
 
+    /** The mod knows the version of its game, even before there are any options. */
+    @Test
+    void withTheModItLoadsTheOptionsTheFirstTime() throws IOException {
+        Path folder = fabric("Nueva");
+        Files.delete(folder.resolve("options.txt"));
+        model.add(folder);
+        save("Mis controles", "0.5");
+        assertEquals(Status.NEW, row("Nueva").status());
+        model.synchronize();
+        assertEquals(Status.PENDING, row("Nueva").status());
+    }
+
     @Test
     void withoutTheModItWaitsUntilTheGameIsClosed() throws IOException {
         Path folder = old("Survival");

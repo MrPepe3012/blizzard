@@ -133,7 +133,7 @@ public final class FoldersModel {
                         limited, mod, hasOptions, error);
             }
             boolean ready = sync.isReadyFor(next.get());
-            return new Row(folder, on, ready ? Status.PENDING : Status.NEW, next.get().name(),
+            return new Row(folder, on, ready || mod == ModState.INSTALLED ? Status.PENDING : Status.NEW, next.get().name(),
                     ready && !sync.sharesEverything(next.get()), mod, hasOptions, error);
         } catch (IOException | RuntimeException e) {
             // The others can still be used.
