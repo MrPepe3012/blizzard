@@ -25,6 +25,8 @@ final class StateDetail extends BorderPane {
         void loadIn(SavedState state);
 
         void compare(SavedState state);
+
+        void saveAs(SavedState state, OptionsFile edited);
     }
 
     private final Texts texts;
@@ -33,7 +35,11 @@ final class StateDetail extends BorderPane {
     private final TextField newName = new TextField();
     private final Label origin = new Label();
     private final Button useEverywhere;
+    private final Button loadIn;
+    private final Button compare;
+    private final Editor editor;
     private SavedState state;
+    private boolean latest;
 
     StateDetail(Texts texts, Actions actions) {
         this.texts = texts;
@@ -56,6 +62,9 @@ final class StateDetail extends BorderPane {
         Button rename = button("rename", () -> showRenaming(true));
         Button delete = button("delete", () -> actions.delete(state));
         useEverywhere = button("useEverywhere", () -> actions.useEverywhere(state));
+        loadIn = button("loadIn", () -> actions.loadIn(state));
+        compare = button("compare", () -> actions.compare(state));
+        editor = new Editor(texts, this::showActions, () -> actions.saveAs(state, editedOptions()));
 
         Region space = new Region();
         HBox.setHgrow(space, Priority.ALWAYS);
@@ -64,13 +73,13 @@ final class StateDetail extends BorderPane {
         rename.setMinWidth(USE_PREF_SIZE);
         delete.setMinWidth(USE_PREF_SIZE);
         HBox title = new HBox(name, newName, space, rename, delete);
-        HBox buttons = new HBox(useEverywhere, button("loadIn", () -> actions.loadIn(state)),
-                button("compare", () -> actions.compare(state)));
+        HBox buttons = new HBox(useEverywhere, loadIn, compare);
         title.getStyleClass().add("actions");
         buttons.getStyleClass().add("actions");
         VBox top = new VBox(title, origin, buttons);
         top.getStyleClass().add("detail-top");
         setTop(top);
+        setCenter(editor);
     }
 
     private Button button(String id, Runnable action) {
@@ -80,12 +89,43 @@ final class StateDetail extends BorderPane {
         return button;
     }
 
+    boolean isShowing(SavedState other) {
+        return state != null && state.id().equals(other.id());
+    }
+
+    boolean hasChanges() {
+        return editor.hasChanges();
+    }
+
+    void discardChanges() {
+        editor.discard();
+    }
+
+    private OptionsFile editedOptions() {
+        return editor.edited();
+    }
+
+    /** They use the saved state, which would be a surprise while there are changes. */
+    private void showActions() {
+        boolean changed = editor.hasChanges();
+        useEverywhere.setDisable(latest || changed);
+        loadIn.setDisable(changed);
+        compare.setDisable(changed);
+    }
+
     void show(SavedState state, OptionsFile options, boolean latest) {
+        update(state, latest);
+        showRenaming(false);
+        editor.show(options);
+    }
+
+    /** Its options never change, but its name can, and so can which one is the latest. */
+    void update(SavedState state, boolean latest) {
         this.state = state;
+        this.latest = latest;
         name.setText(texts.name(state));
         origin.setText(texts.time(state.time()) + " · " + state.instanceName());
-        useEverywhere.setDisable(latest);
-        showRenaming(false);
+        showActions();
     }
 
     private void showRenaming(boolean renaming) {

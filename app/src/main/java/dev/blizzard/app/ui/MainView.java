@@ -3,6 +3,7 @@ package dev.blizzard.app.ui;
 import java.util.concurrent.Future;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
@@ -34,13 +35,31 @@ final class MainView extends BorderPane {
         button.getStyleClass().add("section");
         button.setMaxWidth(Double.MAX_VALUE);
         button.setToggleGroup(sections);
+        button.setUserData(view);
         button.setOnAction(event -> {
-            // Pressing the current section would leave none selected.
-            button.setSelected(true);
-            setCenter(view);
-            refresh();
+            if (view == getCenter()) {
+                // Pressing it again would leave none selected.
+                button.setSelected(true);
+                return;
+            }
+            sections.selectToggle(current());
+            leave(() -> {
+                sections.selectToggle(button);
+                setCenter(view);
+                refresh();
+            });
         });
         return button;
+    }
+
+    private Toggle current() {
+        return sections.getToggles().stream().filter(section -> section.getUserData() == getCenter()).findFirst()
+                .orElseThrow();
+    }
+
+    /** Asks before losing changes that are not saved. */
+    void leave(Runnable next) {
+        options.leave(next);
     }
 
     /** Shows what has changed on the disk in the current section. */

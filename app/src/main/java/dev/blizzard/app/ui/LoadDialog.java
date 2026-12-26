@@ -5,6 +5,7 @@ import dev.blizzard.app.OptionsModel.Targets;
 import dev.blizzard.app.prism.PrismInstance;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
@@ -69,7 +70,8 @@ final class LoadDialog extends Dialog {
             case UNREADABLE -> texts.get("status.unreadable");
             case NEW -> texts.get("loadIn.new");
             case READY -> target.omitted().isEmpty() ? ""
-                    : texts.get("loadIn.omitted", target.omitted().size(), String.join(", ", target.omitted()));
+                    : texts.get("loadIn.omitted", target.omitted().size(), target.omitted().stream().map(texts::option)
+                            .collect(Collectors.joining(", ")));
         };
         Label note = new Label(text);
         note.getStyleClass().addAll("note", target.kind() == Target.Kind.UNREADABLE ? "error" : "dim");

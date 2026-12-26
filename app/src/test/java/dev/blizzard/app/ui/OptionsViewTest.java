@@ -37,8 +37,11 @@ class OptionsViewTest extends ViewTest {
 
     @Override
     void update() throws Exception {
-        options.refresh().get();
-        onScreen(() -> null);
+        // The second time also waits for the options of the selected state.
+        for (int i = 0; i < 2; i++) {
+            options.refresh().get();
+            settle();
+        }
     }
 
     /** Three saves, the last one "Mis controles", and an automatic state. */
@@ -240,7 +243,7 @@ class OptionsViewTest extends ViewTest {
                 .map(target -> ((CheckBox) target).getText()).toList()));
         assertTrue(onScreen(() -> find("confirm").isDisabled()));
         assertTrue(dialog("dialog").contains("2 instancias sin activar"), dialog("dialog"));
-        assertTrue(dialog("dialog").contains("No admite 1 opción: key_key.jump"), dialog("dialog"));
+        assertTrue(dialog("dialog").contains("No admite 1 opción: Saltar"), dialog("dialog"));
         assertTrue(dialog("dialog").contains("No se pueden leer sus opciones"), dialog("dialog"));
         choose("Antigua");
         choose("Otra");
@@ -294,10 +297,10 @@ class OptionsViewTest extends ViewTest {
         show("es");
         press("compare");
         compareWith("Para grabar");
-        assertEquals("Opción|Todo|Para grabar|fov|0.4|0.1|key_key.jump|key.keyboard.j|—|bobView|true|—", dialog("differences"));
+        assertEquals("Opción|Todo|Para grabar|Campo de visión|86°|74°|Saltar|J|—|Balanceo al andar|Sí|—", dialog("differences"));
         screenshot("options-compare-es");
         compareWith("PvP 26.3 (instancia)");
-        assertEquals("Opción|Todo|PvP 26.3 (instancia)|key_key.jump|key.keyboard.j|—|bobView|true|—", dialog("differences"));
+        assertEquals("Opción|Todo|PvP 26.3 (instancia)|Saltar|J|—|Balanceo al andar|Sí|—", dialog("differences"));
         compareWith("Rota (instancia)");
         assertTrue(dialog("differences").startsWith("Algo ha fallado: "), dialog("differences"));
         Files.writeString(gameDir("Otra").resolve("options.txt"),

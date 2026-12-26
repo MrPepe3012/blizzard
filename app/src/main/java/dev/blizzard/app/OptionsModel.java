@@ -73,6 +73,13 @@ public final class OptionsModel {
         instances.requestEverywhere(states.useEverywhere(state));
     }
 
+    /** Saves an edited copy of a state, even if that one no longer exists, and uses it as {@link #useEverywhere}. */
+    public SavedState saveEdited(String name, SavedState base, OptionsFile edited) throws IOException {
+        SavedState saved = states.saveEdited(name, base, edited);
+        instances.requestEverywhere(saved);
+        return saved;
+    }
+
     public Targets targets(SavedState state) throws IOException {
         // Otherwise it would seem that the instances are damaged.
         states.read(state);

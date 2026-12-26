@@ -44,6 +44,10 @@ public final class App extends Application {
         stage.setScene(new Scene(view, 940, 600));
         stage.setMinWidth(820);
         stage.setMinHeight(420);
+        stage.setOnCloseRequest(event -> {
+            event.consume();
+            view.leave(stage::close);
+        });
         stage.show();
 
         reading = view.refresh();

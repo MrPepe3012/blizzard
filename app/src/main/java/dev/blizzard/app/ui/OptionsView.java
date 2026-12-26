@@ -2,6 +2,7 @@ package dev.blizzard.app.ui;
 
 import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.OptionsModel.Snapshot;
+import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.SavedState;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -110,16 +111,22 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
         }
         SavedState current = selected == null ? null
                 : all.stream().filter(state -> state.id().equals(selected.id())).findFirst().orElse(null);
+        if (current == null && detail.hasChanges()) {
+            // It was deleted somewhere else, but its changes can still be saved.
+            return;
+        }
         if (current == null) {
             current = all.isEmpty() ? null : all.getFirst();
         }
         if (current == null) {
             selected = null;
             detail.setVisible(false);
-        } else if (!current.equals(selected)) {
-            select(current);
-        } else {
+        } else if (detail.isShowing(current)) {
+            selected = current;
             markSelected();
+            detail.update(current, isLatest(current));
+        } else {
+            select(current);
         }
     }
 
@@ -136,7 +143,7 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
             }
             button.setMaxWidth(Double.MAX_VALUE);
             button.setUserData(state.id());
-            button.setOnAction(event -> select(state));
+            button.setOnAction(event -> press(state));
             buttons.add(button);
         }
         return buttons;
@@ -152,6 +159,26 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
         automatic.getStyleClass().removeAll("expanded");
         if (expanded) {
             automatic.getStyleClass().add("expanded");
+        }
+    }
+
+    private void press(SavedState state) {
+        // Until it is shown, the button of the other one stays selected.
+        markSelected();
+        if (!detail.isShowing(state)) {
+            leave(() -> select(state));
+        }
+    }
+
+    /** Asks before losing changes that are not saved. */
+    void leave(Runnable next) {
+        if (detail.hasChanges()) {
+            open(new DiscardDialog(texts, texts.name(selected), () -> {
+                detail.discardChanges();
+                next.run();
+            }, this::closeDialog));
+        } else {
+            next.run();
         }
     }
 
@@ -219,17 +246,30 @@ final class OptionsView extends StackPane implements StateDetail.Actions {
     }
 
     @Override
+    public void saveAs(SavedState state, OptionsFile edited) {
+        open(new SaveDialog(texts, state.name(), name -> {
+            showNotice("", false);
+            files.run(() -> model.saveEdited(name, state, edited), saved -> {
+                detail.discardChanges();
+                selected = saved;
+                showNotice(texts.get("save.done", saved.name()), false);
+            }, e -> showNotice(texts.error(e), true));
+            refresh();
+        }, this::closeDialog));
+    }
+
+    @Override
     public void rename(SavedState state, String name) {
         run(() -> model.rename(state, name), () -> { });
     }
 
     @Override
     public void delete(SavedState state) {
-        run(() -> model.delete(state), () -> {
+        leave(() -> run(() -> model.delete(state), () -> {
             showNotice(texts.get("options.deleted", texts.name(state)), false);
             undo.setOnAction(event -> run(() -> model.restore(state), () -> { }));
             undo.setVisible(true);
-        });
+        }));
     }
 
     @Override

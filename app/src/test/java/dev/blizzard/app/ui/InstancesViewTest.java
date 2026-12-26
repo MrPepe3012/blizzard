@@ -31,7 +31,7 @@ class InstancesViewTest extends ViewTest {
     @Override
     void update() throws Exception {
         instances.refresh().get();
-        onScreen(() -> null);
+        settle();
     }
 
     /** What one instance shows, from left to right. */

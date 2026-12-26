@@ -92,17 +92,14 @@ final class CompareDialog extends Dialog {
         differences.getChildren().clear();
         differences.addRow(0, text(texts.get("compare.option"), "dim"), text(state, "dim"), text(name, "dim"));
         for (Difference difference : found) {
-            differences.addRow(differences.getRowCount(), text(difference.name(), "name"),
-                    value(difference.left()), value(difference.right()));
+            differences.addRow(differences.getRowCount(), text(texts.option(difference.name()), "name"),
+                    text(texts.value(difference.name(), difference.left()), "value"),
+                    text(texts.value(difference.name(), difference.right()), "value"));
         }
     }
 
     private void showOnly(Label label) {
         differences.getChildren().setAll(label);
         GridPane.setColumnSpan(label, COLUMNS.length);
-    }
-
-    private Label value(String value) {
-        return text(value == null ? "—" : value, "value");
     }
 }

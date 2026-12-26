@@ -1,5 +1,8 @@
 package dev.blizzard.app.ui;
 
+import dev.blizzard.app.options.KeyNames;
+import dev.blizzard.app.options.OptionCatalog;
+import dev.blizzard.app.options.Setting;
 import dev.blizzard.hub.SavedState;
 import java.text.MessageFormat;
 import java.time.Instant;
@@ -13,8 +16,12 @@ import java.util.ResourceBundle;
 final class Texts {
     private final ResourceBundle bundle;
     private final DateTimeFormatter time;
+    private final KeyNames keys;
+    private final Locale locale;
 
     Texts(Locale locale) {
+        this.locale = locale;
+        keys = new KeyNames(locale);
         time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
                 .withZone(ZoneId.systemDefault());
         bundle = ResourceBundle.getBundle("dev.blizzard.app.ui.texts", locale,
@@ -38,5 +45,46 @@ final class Texts {
 
     String time(Instant instant) {
         return time.format(instant);
+    }
+
+    KeyNames keys() {
+        return keys;
+    }
+
+    /** What the player calls an option. Those that are not in the catalogue keep the name that the game writes. */
+    String option(String name) {
+        String key = "option." + name;
+        return bundle.containsKey(key) ? bundle.getString(key) : name;
+    }
+
+    /** What the player sees in the game instead of the value that it writes, or a dash if there is none. */
+    String value(String option, String value) {
+        if (value == null) {
+            return "—";
+        }
+        return OptionCatalog.find(option).filter(setting -> setting.supports(value)).map(setting -> switch (setting) {
+            case Setting.Toggle toggle -> get(Boolean.parseBoolean(value) ? "yes" : "no");
+            case Setting.Key key -> keys.name(value);
+            case Setting.Choice choice -> get("value." + option + "." + value);
+            case Setting.Slider slider -> position(slider, slider.position(value));
+        }).orElse(value);
+    }
+
+    private String position(Setting.Slider slider, double position) {
+        long rounded = Math.round(position);
+        String special = "value." + slider.name() + "." + rounded;
+        String unit = "unit." + slider.name();
+        if (bundle.containsKey(special)) {
+            return bundle.getString(special);
+        }
+        if (bundle.containsKey(unit)) {
+            return get(unit, rounded);
+        }
+        return switch (slider.scale()) {
+            case PERCENT, DOUBLE_PERCENT -> get("percent", rounded);
+            case FIELD_OF_VIEW -> rounded + "°";
+            case WHOLE -> Long.toString(rounded);
+            case LOGARITHM -> String.format(locale, "%.2f", slider.scale().value(position));
+        };
     }
 }

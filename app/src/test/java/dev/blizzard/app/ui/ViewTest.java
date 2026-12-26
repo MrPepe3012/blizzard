@@ -109,6 +109,15 @@ abstract class ViewTest {
     /** Reads the folders again and waits until the result is on the screen. */
     abstract void update() throws Exception;
 
+    /** Waits until what was shown has its place in the window: until then, it cannot be found in it. */
+    void settle() throws Exception {
+        onScreen(() -> {
+            view.applyCss();
+            view.layout();
+            return null;
+        });
+    }
+
     InstancesModel instances(Optional<PrismFolder> byDefault) {
         return new InstancesModel(hub, new PrismLocation(hub, byDefault), this::hook);
     }

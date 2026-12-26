@@ -27,7 +27,7 @@ class MainViewTest extends ViewTest {
     @Override
     void update() throws Exception {
         main.refresh().get();
-        onScreen(() -> null);
+        settle();
     }
 
     @Test

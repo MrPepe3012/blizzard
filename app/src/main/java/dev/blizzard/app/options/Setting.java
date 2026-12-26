@@ -75,7 +75,7 @@ public sealed interface Setting {
 
         private static final double DECIMALS = 1e6;
 
-        double position(double value) {
+        public double position(double value) {
             return switch (this) {
                 case WHOLE -> value;
                 case PERCENT -> value * 100;
@@ -85,7 +85,7 @@ public sealed interface Setting {
             };
         }
 
-        double value(double position) {
+        public double value(double position) {
             double value = switch (this) {
                 case WHOLE -> position;
                 case PERCENT -> position / 100;
