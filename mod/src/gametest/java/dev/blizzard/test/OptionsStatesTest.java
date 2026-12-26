@@ -1,6 +1,7 @@
 package dev.blizzard.test;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.VideoMode;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsSync;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -73,6 +75,8 @@ public class OptionsStatesTest implements FabricClientGameTest {
             loadFromControls();
             loadGraphicsPresets();
             loadKeepsResourcePacks();
+            loadBringsHighContrast();
+            loadChangesTheFullscreenResolution();
             loadOnStartCanBeDisabled();
             loadReportsFailures();
             unknownScreensReturnToOptions();
@@ -344,6 +348,42 @@ public class OptionsStatesTest implements FabricClientGameTest {
         client.check("resource packs stay as they were: " + file().get("resourcePacks"),
                 file().get("resourcePacks").contains("programmer_art"));
         client.context.runOnClient(game -> game.options.resourcePacks.remove("programmer_art"));
+    }
+
+    private void loadBringsHighContrast() throws IOException {
+        save("Contraste normal");
+        client.context.runOnClient(game -> game.options.highContrast().set(true));
+        client.waitForReload();
+        save("Contraste alto");
+        load("Contraste normal");
+        client.check("high contrast is turned off with its pack: " + file().get("resourcePacks"), !hasHighContrast());
+        load("Contraste alto");
+        client.check("high contrast is turned on with its pack: " + file().get("resourcePacks"), hasHighContrast());
+        load("Contraste normal");
+    }
+
+    private boolean hasHighContrast() throws IOException {
+        boolean option = client.get(game -> game.options.highContrast().get());
+        boolean selected = client.get(game -> game.getResourcePackRepository().getSelectedIds().contains("high_contrast"));
+        boolean written = file().get("resourcePacks").contains("high_contrast");
+        client.check("the option, the pack and the file agree", option == selected && selected == written);
+        return option;
+    }
+
+    private void loadChangesTheFullscreenResolution() throws IOException {
+        VideoMode mode = new VideoMode(800, 600, 8, 8, 8, 60);
+        save("Resolución actual");
+        client.context.runOnClient(game -> game.getWindow().setPreferredFullscreenVideoMode(Optional.of(mode)));
+        save("800x600");
+        load("Resolución actual");
+        client.check("the current resolution is loaded: " + file().get("fullscreenResolution"),
+                client.get(game -> game.getWindow().getPreferredFullscreenVideoMode().isEmpty())
+                        && !file().containsKey("fullscreenResolution"));
+        load("800x600");
+        client.check("another resolution is loaded: " + file().get("fullscreenResolution"),
+                client.get(game -> game.getWindow().getPreferredFullscreenVideoMode().equals(Optional.of(mode)))
+                        && mode.write().equals(file().get("fullscreenResolution")));
+        client.context.runOnClient(game -> game.getWindow().setPreferredFullscreenVideoMode(Optional.empty()));
     }
 
     private void loadOnStartCanBeDisabled() {

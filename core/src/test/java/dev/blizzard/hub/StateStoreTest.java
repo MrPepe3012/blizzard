@@ -115,4 +115,15 @@ class StateStoreTest {
         }
         assertEquals(8, store.list().stream().map(SavedState::order).distinct().count());
     }
+
+    @Test
+    void skipsStatesWhoseOptionsCannotBeRead() throws IOException {
+        SavedState good = store.save("bueno", a, OPTIONS, false);
+        SavedState empty = store.save("vacío", a, OPTIONS, false);
+        SavedState garbled = store.save("ilegible", a, OPTIONS, false);
+        Files.writeString(root.resolve("options/" + empty.id() + ".txt"), "");
+        Files.write(root.resolve("options/" + garbled.id() + ".txt"), new byte[] {(byte) 0xFF, (byte) 0xFE, ':', 0});
+        assertEquals(List.of(good), store.list());
+        assertEquals(good, store.latestSave().orElseThrow());
+    }
 }

@@ -174,4 +174,31 @@ class OptionsSyncTest {
         assertTrue(again.loadOnStart().isEmpty());
         assertEquals("0.0", options("b").get("fov"));
     }
+
+    @Test
+    void aDamagedSaveDoesNotStopTheOthers() throws IOException {
+        SavedState one = a.save("uno");
+        SavedState damaged = a.save("dañado");
+        Files.write(temp.resolve("hub/options/" + damaged.id() + ".txt"), new byte[] {(byte) 0xFF});
+        set("a", "fov", "0.7");
+
+        assertEquals(one, b.loadOnStart().orElseThrow());
+        a.load(one);
+        assertEquals("0.0", options("a").get("fov"));
+        assertEquals("0.7", OptionsFile.parse(Files.readString(
+                temp.resolve("hub/options/" + automatic().get(0).id() + ".txt"))).values().get("fov"));
+        assertEquals("tres", a.save("tres").name());
+    }
+
+    /** The game writes no resolution when it uses the current one. */
+    @Test
+    void changingTheResolutionToTheCurrentOneIsAnUnsavedChange() throws IOException {
+        write("a", "version:5023\nfullscreen:true\nfullscreenResolution:800x600@60:24\n");
+        SavedState state = a.save("uno");
+        write("a", "version:5023\nfullscreen:true\n");
+        a.load(state);
+        assertEquals(1, automatic().size());
+        a.load(automatic().get(0));
+        assertFalse(options("a").containsKey("fullscreenResolution"));
+    }
 }

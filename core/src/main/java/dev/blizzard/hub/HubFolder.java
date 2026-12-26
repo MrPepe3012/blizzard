@@ -1,8 +1,12 @@
 package dev.blizzard.hub;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -23,6 +27,8 @@ public record HubFolder(Path root) {
 
     private static final long LOCK_TIMEOUT_MS = 5000;
     private static final long LOCK_RETRY_MS = 20;
+    private static final int REPLACE_ATTEMPTS = 20;
+    private static final long REPLACE_RETRY_MS = 50;
     /** File locks belong to the whole process, so its threads need their own. */
     private static final ReentrantLock THREADS = new ReentrantLock();
 
@@ -58,15 +64,49 @@ public record HubFolder(Path root) {
         return root.resolve("instances");
     }
 
-    /** Replaces a file in one step, so that nobody can read half of it. */
+    /** Replaces a file in one step: whatever happens, it is there, with either the old text or the new one. */
     public static void write(Path file, String text) throws IOException {
         Files.createDirectories(file.getParent());
         Path temp = file.resolveSibling(file.getFileName() + "." + UUID.randomUUID() + ".tmp");
         try {
-            Files.writeString(temp, text);
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE)) {
+                ByteBuffer bytes = StandardCharsets.UTF_8.encode(text);
+                while (bytes.hasRemaining()) {
+                    channel.write(bytes);
+                }
+                // Otherwise a power cut could leave an empty file with the final name.
+                channel.force(true);
+            }
+            replace(temp, file);
         } finally {
             Files.deleteIfExists(temp);
+        }
+    }
+
+    private static void replace(Path temp, Path file) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
+                return;
+            } catch (AtomicMoveNotSupportedException e) {
+                throw e;
+            } catch (FileSystemException e) {
+                // On Windows it fails while another program, such as an antivirus, has the file open.
+                if (attempt == REPLACE_ATTEMPTS) {
+                    throw e;
+                }
+                pause(REPLACE_RETRY_MS, file);
+            }
+        }
+    }
+
+    private static void pause(long milliseconds, Path waitingFor) throws IOException {
+        try {
+            Thread.sleep(milliseconds);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for " + waitingFor, e);
         }
     }
 
@@ -104,12 +144,7 @@ public record HubFolder(Path root) {
             if (System.nanoTime() > deadline) {
                 throw new IOException("Timed out waiting for another program to release " + root);
             }
-            try {
-                Thread.sleep(LOCK_RETRY_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("Interrupted while waiting for " + root, e);
-            }
+            pause(LOCK_RETRY_MS, root);
         }
     }
 }

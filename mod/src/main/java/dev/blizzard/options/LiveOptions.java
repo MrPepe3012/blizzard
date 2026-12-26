@@ -1,5 +1,6 @@
 package dev.blizzard.options;
 
+import com.mojang.blaze3d.platform.VideoMode;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.mixin.OptionsSubScreenAccessor;
 import java.io.IOException;
@@ -51,7 +52,10 @@ public final class LiveOptions {
         List<Object> textures = textureOptions(options);
 
         OptionsButtons.sync().load(state);
+        // Loading leaves the resolution as it was if the file has none.
+        options.fullscreenVideoModeString = null;
         options.load();
+        applyFullscreenResolution(client);
 
         if (!options.languageCode.equals(language)) {
             client.getLanguageManager().setSelected(options.languageCode);
@@ -63,6 +67,12 @@ public final class LiveOptions {
         }
         options.broadcastOptions();
         options.save();
+    }
+
+    /** The game only reads it when it creates the window, and saves that of the window. */
+    private static void applyFullscreenResolution(Minecraft client) {
+        client.getWindow().setPreferredFullscreenVideoMode(VideoMode.read(client.options.fullscreenVideoModeString));
+        client.getWindow().changeFullscreenVideoMode();
     }
 
     private static List<Object> textureOptions(Options options) {

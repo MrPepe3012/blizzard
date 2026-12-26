@@ -79,7 +79,11 @@ public final class StateStore {
     }
 
     public OptionsFile read(SavedState state) throws IOException {
-        return OptionsFile.parse(Files.readString(optionsFile(state.id())));
+        return read(state.id());
+    }
+
+    private OptionsFile read(String id) throws IOException {
+        return OptionsFile.parse(Files.readString(optionsFile(id)));
     }
 
     private Path optionsFile(String id) {
@@ -104,10 +108,10 @@ public final class StateStore {
     /** Empty if the state is damaged or incomplete, so that it does not hide the others. */
     private Optional<SavedState> readDescription(Path file) {
         String id = file.getFileName().toString().replaceFirst("\\.json$", "");
-        if (!Files.exists(optionsFile(id))) {
-            return Optional.empty();
-        }
         try {
+            if (read(id).values().isEmpty()) {
+                return Optional.empty();
+            }
             JsonObject json = GSON.fromJson(Files.readString(file), JsonObject.class);
             return Optional.of(new SavedState(id, json.get("name").getAsString(), json.get("instanceId").getAsString(),
                     json.get("instanceName").getAsString(), Instant.parse(json.get("time").getAsString()),

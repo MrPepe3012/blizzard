@@ -49,4 +49,39 @@ class OptionsMergeTest {
                 parse("old:1\nkey_a:2\nkey_mod.zoom:3\n"));
         assertEquals(Map.of("fov", "0.0", "key_a", "1", "key_mod.zoom", "3"), result.values());
     }
+
+    private static Map<String, String> applied(String current, String state) {
+        return OptionsMerge.apply(OptionsFile.parse("version:5023\n" + current),
+                OptionsFile.parse("version:5023\n" + state), 5023).values();
+    }
+
+    /** The game makes this option work with a resource pack, the only one that is applied. */
+    @Test
+    void highContrastBringsItsPack() {
+        assertEquals("[\"file/a.zip\",\"high_contrast\"]", applied(
+                "highContrast:false\nresourcePacks:[\"file/a.zip\"]\n",
+                "highContrast:true\nresourcePacks:[\"file/b.zip\",\"high_contrast\"]\n").get("resourcePacks"));
+        assertEquals("[\"high_contrast\"]", applied("", "highContrast:true\n").get("resourcePacks"));
+    }
+
+    @Test
+    void highContrastTakesItsPackAway() {
+        assertEquals("[\"file/a.zip\"]", applied(
+                "highContrast:true\nresourcePacks:[\"high_contrast\",\"file/a.zip\"]\n",
+                "highContrast:false\nresourcePacks:[\"file/b.zip\"]\n").get("resourcePacks"));
+    }
+
+    @Test
+    void packsStayUntouchedWhenHighContrastAlreadyMatches() {
+        String packs = "[ \"high_contrast\", \"file/a.zip\" ]";
+        assertEquals(packs, applied("resourcePacks:" + packs + "\n", "highContrast:true\n").get("resourcePacks"));
+        assertEquals("roto", applied("resourcePacks:roto\n", "highContrast:true\n").get("resourcePacks"));
+    }
+
+    @Test
+    void missingResolutionMeansTheCurrentOne() {
+        String current = "fullscreen:true\nfullscreenResolution:800x600@60:24\n";
+        assertFalse(applied(current, "fullscreen:true\n").containsKey("fullscreenResolution"));
+        assertEquals("800x600@60:24", applied(current, "fov:0.0\n").get("fullscreenResolution"));
+    }
 }

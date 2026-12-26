@@ -7,6 +7,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -54,5 +58,28 @@ class HubFolderTest {
     void failsInsteadOfWritingWhereAFileIsInTheWay() throws IOException {
         Path file = Files.writeString(temp.resolve("archivo"), "");
         assertThrows(IOException.class, () -> new HubFolder(file).locked(() -> null));
+    }
+
+    @Test
+    void theFileIsNeverMissingWhileItIsReplaced() throws Exception {
+        Path file = temp.resolve("options.txt");
+        HubFolder.write(file, "uno");
+        AtomicBoolean writing = new AtomicBoolean(true);
+        try (ExecutorService reader = Executors.newSingleThreadExecutor()) {
+            Future<Integer> missing = reader.submit(() -> {
+                int count = 0;
+                while (writing.get()) {
+                    if (Files.notExists(file)) {
+                        count++;
+                    }
+                }
+                return count;
+            });
+            for (int i = 0; i < 500; i++) {
+                HubFolder.write(file, "dos");
+            }
+            writing.set(false);
+            assertEquals(0, missing.get());
+        }
     }
 }
