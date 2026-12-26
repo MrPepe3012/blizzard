@@ -64,6 +64,12 @@ class InstallerTest {
             time = Math.min(time, runHook(prism, hub, gameDir));
             System.out.println("Blizzard Sync took " + time + " ms");
             assertTrue(time < 2000, time + " ms");
+
+            Path java = folder.resolve("runtime/bin/server");
+            Path aside = folder.resolve("runtime/bin/aside");
+            Files.move(java, aside);
+            runHook(prism, hub, gameDir);
+            Files.move(aside, java);
         } finally {
             msiexec("/x", msi);
         }

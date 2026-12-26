@@ -50,7 +50,7 @@ class WindowsCommandTest {
         for (Object part : before) {
             command.add(part.toString());
         }
-        command.addAll(List.of("if", "exist", program.toString(), program.toString(), "pre"));
+        command.addAll(List.of("if", "exist", program.toString(), program.toString(), "pre", "||", "exit", "0"));
         return new ProcessBuilder(command).inheritIO().start().waitFor();
     }
 
@@ -85,5 +85,13 @@ class WindowsCommandTest {
         other = script("otro programa/falla.bat", 3);
         assertEquals(3, run("call", other, "&&"));
         assertFalse(ran(program));
+    }
+
+    @Test
+    void aFailureOfTheProgramDoesNotStopTheGame() throws Exception {
+        program = script("José Ángel & Co/Blizzard Sync.bat", 3);
+        assertEquals(0, run());
+        assertTrue(ran(program));
+        assertEquals(0, run("call", other, "uno", "&&"));
     }
 }

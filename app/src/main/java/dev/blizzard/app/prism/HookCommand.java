@@ -5,7 +5,8 @@ import java.util.regex.Pattern;
 
 /**
  * The command that Prism Launcher runs before each game. Prism does not open the game if it fails or does not exist,
- * so Windows checks first whether Blizzard is still installed.
+ * so Windows checks first whether Blizzard is still installed, and ignores its failures but not those of the user's
+ * own command.
  */
 public final class HookCommand {
     /** It has a space so that Prism always quotes its path, whatever other characters it has. */
@@ -14,8 +15,9 @@ public final class HookCommand {
     private static final String SHELL = "cmd /d /c ";
     private static final String CALL = "call ";
     private static final String AND = " && ";
+    private static final String IGNORE_FAILURE = " || exit 0";
     private static final Pattern RUN = Pattern.compile(
-            "if exist \"([^\"]*" + Pattern.quote(PROGRAM_NAME) + ")\" \"\\1\" pre$");
+            "if exist \"([^\"]*" + Pattern.quote(PROGRAM_NAME) + ")\" \"\\1\" pre" + Pattern.quote(IGNORE_FAILURE) + "$");
     /** The Windows shell would give them another meaning than Prism. */
     private static final Pattern SPECIAL = Pattern.compile("[&|<>^%\r\n]");
     /** The shell takes them for options in the name of a program. */
@@ -31,7 +33,7 @@ public final class HookCommand {
             return Optional.empty();
         }
         String path = '"' + program.replace("\\", "\\\\") + '"';
-        String run = "if exist " + path + " " + path + " pre";
+        String run = "if exist " + path + " " + path + " pre" + IGNORE_FAILURE;
         return Optional.of(SHELL + (original.isEmpty() ? "" : CALL + original + AND) + run);
     }
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -13,6 +14,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Two instances, A and B, that share a folder. */
 class OptionsSyncTest {
@@ -241,5 +244,54 @@ class OptionsSyncTest {
         Files.writeString(temp.resolve("hub"), "");
         assertThrows(IOException.class, () -> a.setLoadsOnStart(false));
         assertTrue(a.loadsOnStart());
+    }
+
+    private HubFolder hub() {
+        return new HubFolder(temp.resolve("hub"));
+    }
+
+    /** Before 1.13 the game wrote its options in the character set of Windows. */
+    @Test
+    void optionsThatAreNotInUtf8KeepTheirBytes() throws IOException {
+        Path file = Files.createDirectories(temp.resolve("c")).resolve("options.txt");
+        String options = "fov:0.9\nkey_key.jump:57\nresourcePacks:[\"\u00a7bPvP \u00f1\u0080.zip\"]\n";
+        Files.write(file, options.getBytes(StandardCharsets.ISO_8859_1));
+        new Instances(hub()).connect(temp.resolve("c"), 0);
+        a.save("nuevo");
+
+        OptionsSync c = OptionsSync.open(hub(), temp.resolve("c")).orElseThrow();
+        assertTrue(c.loadOnStart().isPresent());
+        assertEquals(options.replace("0.9", "0.0"), Files.readString(file, StandardCharsets.ISO_8859_1));
+        c.load(automatic().get(0));
+        assertEquals(options, Files.readString(file, StandardCharsets.ISO_8859_1));
+    }
+
+    /** Some modpacks come with a few options and no version. Loading only those would lose the rest. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "fov:0.9\n", "fov:0.9\nkey_key.jump:key.keyboard.j\n"})
+    void optionsOfUnknownVersionWaitForTheGame(String options) throws IOException {
+        SavedState save = a.save("nuevo");
+        write("c", options);
+        new Instances(hub()).connect(temp.resolve("c"), 0);
+        OptionsSync c = OptionsSync.open(hub(), temp.resolve("c")).orElseThrow();
+        assertFalse(c.isReadyFor(save));
+        assertTrue(c.loadOnStart().isEmpty());
+        assertFalse(c.hasTaken(save));
+        assertEquals(options, Files.readString(temp.resolve("c/options.txt")));
+
+        write("c", "version:5023\nfov:0.9\n");
+        c = OptionsSync.open(hub(), temp.resolve("c")).orElseThrow();
+        assertTrue(c.isReadyFor(save));
+        assertTrue(c.loadOnStart().isPresent());
+    }
+
+    /** The mod knows the version of its game, whatever the file says. */
+    @Test
+    void theGameLoadsEverythingOverOptionsWithoutVersion() throws IOException {
+        a.save("nuevo");
+        write("c", "fov:0.9\n");
+        assertTrue(connect("c").loadOnStart().isPresent());
+        assertEquals("key.keyboard.c", options("c").get("key_mod.zoom"));
+        assertEquals("5023", options("c").get("version"));
     }
 }

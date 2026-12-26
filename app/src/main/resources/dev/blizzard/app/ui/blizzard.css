@@ -18,6 +18,8 @@
 .header { -fx-padding: 14 16 14 16; -fx-spacing: 14; -fx-alignment: center-left;
     -fx-border-color: transparent transparent #2a323b transparent; }
 .footer { -fx-padding: 12 16 14 16; -fx-spacing: 6; -fx-border-color: #2a323b transparent transparent transparent; }
+.location { -fx-spacing: 10; -fx-alignment: center-left; }
+#change { -fx-padding: 2 8 2 8; }
 #empty { -fx-padding: 16; }
 
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-padding: 0; }

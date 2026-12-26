@@ -14,7 +14,6 @@ public final class OptionsMerge {
     /** They describe the instance, not the player's preferences. */
     private static final Set<String> INSTANCE_ONLY = Set.of(OptionsFile.VERSION, "startedCleanly", "lastServer",
             OptionsMerge.PACKS, "incompatibleResourcePacks");
-    private static final String KEY_PREFIX = "key_";
     private static final String PACKS = "resourcePacks";
     private static final String HIGH_CONTRAST = "highContrast";
     private static final String HIGH_CONTRAST_PACK = "high_contrast";
@@ -43,8 +42,7 @@ public final class OptionsMerge {
      * the game upgrades whole files, so one with both kinds of keys would lose some of them.
      */
     public static OptionsFile apply(OptionsFile current, OptionsFile state, int gameVersion) {
-        int currentVersion = current.values().isEmpty() ? gameVersion : current.version();
-        if (!shareAll(currentVersion, state.version())) {
+        if (!shareAll(current.versionOr(gameVersion), state.version())) {
             return applyUnchanged(current, state);
         }
         // The game upgrades old values, but it cannot read newer ones: those only replace options that it knows and
@@ -129,7 +127,7 @@ public final class OptionsMerge {
 
     /** Whether an option that both have is different, other than those that are not applied. */
     static boolean differ(OptionsFile current, OptionsFile state) {
-        boolean shareAll = shareAll(current.version(), state.version());
+        boolean shareAll = shareAll(current.versionOr(state.version()), state.version());
         if (shareAll && (usesCurrentResolution(current) && state.values().containsKey(RESOLUTION)
                 || usesCurrentResolution(state) && current.values().containsKey(RESOLUTION))) {
             return true;
@@ -147,7 +145,7 @@ public final class OptionsMerge {
         }
         Map<String, String> values = new LinkedHashMap<>(current.values());
         previous.values().forEach((name, value) -> {
-            if (name.startsWith(KEY_PREFIX)) {
+            if (name.startsWith(OptionsFile.KEY_PREFIX)) {
                 values.putIfAbsent(name, value);
             }
         });

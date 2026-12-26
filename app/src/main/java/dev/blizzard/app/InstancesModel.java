@@ -4,13 +4,13 @@ import dev.blizzard.app.prism.LaunchHook;
 import dev.blizzard.app.prism.PrismFolder;
 import dev.blizzard.app.prism.PrismInstance;
 import dev.blizzard.hub.HubFolder;
+import dev.blizzard.hub.InstanceRecord;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -27,8 +27,12 @@ public final class InstancesModel {
     public enum Status {
         /** It does not take the saved options. */
         OFF,
+        /** Its options cannot be read. */
+        UNREADABLE,
         /** Nobody has saved any options yet. */
         WAITING,
+        /** The game has to write its options before it can take the latest save. */
+        NEW,
         /** It will take the latest save when it is opened. */
         PENDING,
         UP_TO_DATE
@@ -37,19 +41,28 @@ public final class InstancesModel {
     /**
      * One instance.
      *
-     * @param save     the name of the latest save, or empty
-     * @param limited  whether it can only take a few options, because of its version
+     * @param isSynchronized whether it takes the saved options
+     * @param save           the name of the latest save, or empty
+     * @param limited        whether it can only take a few options, because of its version
      * @param conflict whether Prism cannot run Blizzard before it, because of a command that it already has
      */
-    public record Row(PrismInstance instance, Status status, String save, boolean limited, boolean conflict) {
-        public boolean isSynchronized() {
-            return status != Status.OFF;
-        }
+    public record Row(PrismInstance instance, boolean isSynchronized, Status status, String save, boolean limited,
+            boolean conflict) {
     }
 
-    /** Everything that is shown, as it was at one moment. */
-    public record Snapshot(boolean found, boolean connected, boolean prismOpen, List<Row> rows) {
-        static final Snapshot NOT_FOUND = new Snapshot(false, false, false, List.of());
+    /**
+     * Everything that is shown, as it was at one moment.
+     *
+     * @param folder   that of Prism Launcher, if it was found
+     * @param conflict the command for every instance, if Blizzard cannot be added to it
+     */
+    public record Snapshot(Optional<Path> folder, boolean connected, boolean prismOpen, Optional<String> conflict,
+            List<Row> rows) {
+        static final Snapshot NOT_FOUND = new Snapshot(Optional.empty(), false, false, Optional.empty(), List.of());
+
+        public boolean found() {
+            return folder.isPresent();
+        }
     }
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
@@ -76,35 +89,48 @@ public final class InstancesModel {
         for (PrismInstance instance : prism.get().instances()) {
             rows.add(row(instance, save, conflicts.contains(instance)));
         }
-        return new Snapshot(true, hook.isInstalled(), hook.isPrismOpen(), rows);
+        return new Snapshot(Optional.of(prism.get().root()), hook.isInstalled(), hook.isPrismOpen(),
+                hook.generalConflict(), rows);
     }
 
-    private Row row(PrismInstance instance, Optional<SavedState> save, boolean conflict) throws IOException {
-        Optional<OptionsSync> sync = OptionsSync.peek(hub, instance.gameDir()).filter(OptionsSync::loadsOnStart);
+    private Row row(PrismInstance instance, Optional<SavedState> save, boolean conflict) {
         String name = save.map(SavedState::name).orElse("");
-        if (sync.isEmpty()) {
-            return new Row(instance, Status.OFF, name, false, false);
+        boolean on = false;
+        try {
+            on = new Instances(hub).find(instance.gameDir()).filter(record -> record.loadOnStart).isPresent();
+            if (!on) {
+                return new Row(instance, false, Status.OFF, name, false, false);
+            }
+            OptionsSync sync = OptionsSync.peek(hub, instance.gameDir()).orElseThrow();
+            if (save.isEmpty()) {
+                return new Row(instance, true, Status.WAITING, name, false, conflict);
+            }
+            Status status = sync.hasTaken(save.get()) ? Status.UP_TO_DATE
+                    : sync.isReadyFor(save.get()) ? Status.PENDING : Status.NEW;
+            boolean limited = status != Status.NEW && !sync.sharesEverything(save.get());
+            return new Row(instance, true, status, name, limited, conflict);
+        } catch (IOException | RuntimeException e) {
+            // The others can still be used.
+            return new Row(instance, on, Status.UNREADABLE, name, false, conflict);
         }
-        Status status = save.isEmpty() ? Status.WAITING
-                : sync.get().hasTaken(save.get()) ? Status.UP_TO_DATE : Status.PENDING;
-        return new Row(instance, status, name, save.isPresent() && !sync.get().sharesEverything(save.get()), conflict);
     }
 
+    /** Turning it off must not depend on its options, which may be damaged. */
     public void setSynchronized(PrismInstance instance, boolean value) throws IOException {
         Path gameDir = instance.gameDir();
-        Optional<OptionsSync> known = OptionsSync.open(hub, gameDir);
+        Instances instances = new Instances(hub);
+        Optional<InstanceRecord> known = instances.find(gameDir);
         if (known.isPresent()) {
-            known.get().setLoadsOnStart(value);
+            instances.update(known.get(), record -> record.loadOnStart = value);
         } else if (value) {
             Path options = gameDir.resolve("options.txt");
             int version = 0;
             if (Files.exists(options)) {
-                byte[] content = Files.readAllBytes(options);
                 HubFolder.write(hub.root().resolve("backups/options").resolve(TIME.format(LocalDateTime.now()) + " "
-                        + instance.root().getFileName() + ".txt"), content);
-                version = OptionsFile.parse(new String(content, StandardCharsets.UTF_8)).version();
+                        + instance.root().getFileName() + ".txt"), Files.readAllBytes(options));
+                version = OptionsFile.read(options).version();
             }
-            new Instances(hub).connect(gameDir, version);
+            instances.connect(gameDir, version);
         }
     }
 

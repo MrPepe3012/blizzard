@@ -9,6 +9,7 @@ import dev.blizzard.hub.HubFolder;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.Future;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -21,6 +22,8 @@ import javafx.util.Duration;
 /** The window of the app. */
 public final class App extends Application {
     private static final Duration REFRESH = Duration.seconds(2);
+
+    private Future<?> reading;
 
     @Override
     public void start(Stage stage) throws IOException {
@@ -39,8 +42,13 @@ public final class App extends Application {
         stage.setMinHeight(320);
         stage.show();
 
-        view.refresh();
-        Timeline refresh = new Timeline(new KeyFrame(REFRESH, event -> view.refresh()));
+        reading = view.refresh();
+        Timeline refresh = new Timeline(new KeyFrame(REFRESH, event -> {
+            // With a slow disk, clicks would have to wait for all of them.
+            if (reading.isDone()) {
+                reading = view.refresh();
+            }
+        }));
         refresh.setCycleCount(Animation.INDEFINITE);
         refresh.play();
     }

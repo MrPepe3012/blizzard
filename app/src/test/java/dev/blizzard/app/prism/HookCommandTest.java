@@ -47,14 +47,15 @@ class HookCommandTest {
 
     @Test
     void doesNothingWithoutTheProgram() {
-        assertEquals(List.of("cmd", "/d", "/c", "if", "exist", PROGRAM, PROGRAM, "pre"),
+        assertEquals(List.of("cmd", "/d", "/c", "if", "exist", PROGRAM, PROGRAM, "pre", "||", "exit",
+                "0"),
                 split(HookCommand.add("", PROGRAM).orElseThrow()));
     }
 
     @Test
     void runsAfterTheCommandOfTheUser() {
         assertEquals(List.of("cmd", "/d", "/c", "call", "C:\\mis cosas\\a.exe", "uno", "&&", "if", "exist", PROGRAM,
-                PROGRAM, "pre"), split(HookCommand.add("\"C:\\mis cosas\\a.exe\" uno", PROGRAM).orElseThrow()));
+                PROGRAM, "pre", "||", "exit", "0"), split(HookCommand.add("\"C:\\mis cosas\\a.exe\" uno", PROGRAM).orElseThrow()));
     }
 
     @ParameterizedTest

@@ -1,6 +1,8 @@
 package dev.blizzard.hub;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -50,7 +52,7 @@ public final class OptionsSync {
         }
         Path file = gameDir.resolve(OPTIONS);
         if (Files.exists(file)) {
-            known.get().gameVersion = OptionsFile.parse(Files.readString(file)).version();
+            known.get().gameVersion = OptionsFile.read(file).versionOr(known.get().gameVersion);
         }
         return Optional.of(new OptionsSync(folder, instances, file, known.get()));
     }
@@ -58,6 +60,19 @@ public final class OptionsSync {
     /** Whether it has already loaded this save, or a later one. */
     public boolean hasTaken(SavedState save) {
         return save.order() <= record.lastOrder;
+    }
+
+    /**
+     * False if the game has to write its options first. Until then there is no telling which ones its version has, and
+     * only some of the saved ones could be applied.
+     */
+    public boolean isReadyFor(SavedState save) throws IOException {
+        if (current().hasKnownVersion()) {
+            return true;
+        }
+        int saved = states.read(save).version();
+        return record.gameVersion > 0 && record.gameVersion >= saved
+                && OptionsMerge.shareAll(record.gameVersion, saved);
     }
 
     /** False if the version of this instance only shares a few options with that of the save. */
@@ -93,17 +108,11 @@ public final class OptionsSync {
             return Optional.empty();
         }
         Optional<SavedState> latest = states.latestSave().filter(state -> state.order() > record.lastOrder);
-        if (latest.isEmpty() || !Files.exists(file) && !canCreateOptions(latest.get())) {
+        if (latest.isEmpty() || !isReadyFor(latest.get())) {
             return Optional.empty();
         }
         load(latest.get());
         return latest;
-    }
-
-    /** Without knowing which options this version has, it has to write them itself first. */
-    private boolean canCreateOptions(SavedState state) throws IOException {
-        OptionsFile none = new OptionsFile(Map.of());
-        return !OptionsMerge.apply(none, states.read(state), record.gameVersion).values().isEmpty();
     }
 
     public SavedState save(String name) throws IOException {
@@ -132,7 +141,7 @@ public final class OptionsSync {
             if (hasUnsavedChanges(current)) {
                 states.save(state.name(), record, current, true);
             }
-            HubFolder.write(file, merged.format());
+            HubFolder.write(file, merged.format().getBytes(charset()));
             remember(state, order);
             return null;
         });
@@ -147,7 +156,11 @@ public final class OptionsSync {
     }
 
     private OptionsFile current() throws IOException {
-        return OptionsFile.parse(Files.exists(file) ? Files.readString(file) : "");
+        return Files.exists(file) ? OptionsFile.read(file) : new OptionsFile(Map.of());
+    }
+
+    private Charset charset() throws IOException {
+        return Files.exists(file) ? OptionsFile.charset(Files.readAllBytes(file)) : StandardCharsets.UTF_8;
     }
 
     private void remember(SavedState state, long order) throws IOException {

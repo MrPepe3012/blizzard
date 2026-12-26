@@ -1,6 +1,7 @@
 package dev.blizzard.app.ui;
 
 import dev.blizzard.app.InstancesModel.Row;
+import dev.blizzard.app.InstancesModel.Status;
 import java.util.function.BiConsumer;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
@@ -53,11 +54,13 @@ final class InstanceRow extends HBox {
                 + (loader.isEmpty() ? "" : " · " + loader));
         status.setText(switch (row.status()) {
             case OFF -> texts.get("status.off");
+            case UNREADABLE -> texts.get("status.unreadable");
             case WAITING -> texts.get("status.waiting");
+            case NEW -> texts.get("status.new", row.save());
             case PENDING -> texts.get("status.pending", row.save());
             case UP_TO_DATE -> texts.get("status.upToDate");
         });
-        status.getStyleClass().setAll("label", row.isSynchronized() ? "on" : "dim");
+        status.getStyleClass().setAll("label", row.status() == Status.UNREADABLE ? "error" : row.isSynchronized() ? "on" : "dim");
         note.setText(row.conflict() ? texts.get("conflict") : row.limited() ? texts.get("limited") : "");
         note.setVisible(!note.getText().isEmpty());
         synchronize.setSelected(row.isSynchronized());

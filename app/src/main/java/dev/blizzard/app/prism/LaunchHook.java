@@ -16,6 +16,8 @@ import java.util.function.UnaryOperator;
 /** Adds the command of Blizzard to the settings of Prism Launcher, and removes it. */
 public final class LaunchHook {
     private static final String COMMAND = "PreLaunchCommand";
+    /** Prism still reads it if the current one is missing. */
+    private static final String OLD_COMMAND = "PreLaunchCmd";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
 
     private final PrismFolder prism;
@@ -60,13 +62,17 @@ public final class LaunchHook {
         return installed;
     }
 
-    /** The instances with a command that Blizzard cannot be added to. */
+    /** The command for every instance, if Blizzard cannot be added to it. */
+    public Optional<String> generalConflict() throws IOException {
+        return Optional.of(command(prism.config())).filter(command -> HookCommand.add(command, program).isEmpty());
+    }
+
+    /** The instances with a command of their own that Blizzard cannot be added to. */
     public List<PrismInstance> conflicts() throws IOException {
-        boolean global = HookCommand.add(command(prism.config()), program).isEmpty();
         List<PrismInstance> conflicts = new ArrayList<>();
         for (PrismInstance instance : prism.instances()) {
             Path settings = settings(instance);
-            if (hasOwnCommand(settings) ? HookCommand.add(command(settings), program).isEmpty() : global) {
+            if (hasOwnCommand(settings) && HookCommand.add(command(settings), program).isEmpty()) {
                 conflicts.add(instance);
             }
         }
@@ -118,10 +124,14 @@ public final class LaunchHook {
     private static boolean hasOwnCommand(Path settings) throws IOException {
         IniFile file = new IniFile(Files.readAllBytes(settings));
         Optional<String> overrides = file.get("OverrideCommands").or(() -> file.get("OverrideLaunchCmd"));
-        return overrides.filter("true"::equals).isPresent() && file.get(COMMAND).isPresent();
+        return overrides.filter("true"::equals).isPresent() && command(file).isPresent();
     }
 
     private static String command(Path settings) throws IOException {
-        return new IniFile(Files.readAllBytes(settings)).get(COMMAND).orElse("");
+        return command(new IniFile(Files.readAllBytes(settings))).orElse("");
+    }
+
+    private static Optional<String> command(IniFile settings) {
+        return settings.get(COMMAND).or(() -> settings.get(OLD_COMMAND));
     }
 }

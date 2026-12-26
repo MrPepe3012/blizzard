@@ -39,7 +39,11 @@ final class InstancesView extends BorderPane {
     private final Label hint = label("hint", "dim");
     private final Button connect = new Button();
     private final Label empty = label("empty", "dim");
+    /** What is wrong until it is solved, unlike the message, which is about the last action. */
+    private final Label problem = label("problem", "error");
     private final Label message = label("message", "error");
+    private final Label folder = label("folder", "dim");
+    private final Button change = new Button();
     private final Label help = label("help", "dim");
     private final VBox rows = new VBox();
     private Snapshot shown;
@@ -49,12 +53,15 @@ final class InstancesView extends BorderPane {
         this.texts = texts;
         connect.setId("connect");
         connect.setOnAction(event -> pressConnect());
+        change.setId("change");
+        change.setText(texts.get("change"));
+        change.setOnAction(event -> pressChoose());
         empty.setText(texts.get("empty"));
-        for (Label label : List.of(message, help)) {
+        for (Label label : List.of(problem, message, help)) {
             label.setWrapText(true);
             label.setMinHeight(USE_PREF_SIZE);
         }
-        for (Node node : List.of(hint, connect, empty, message)) {
+        for (Node node : List.of(hint, connect, empty, problem, message, change)) {
             node.managedProperty().bind(node.visibleProperty());
             node.setVisible(false);
         }
@@ -69,7 +76,9 @@ final class InstancesView extends BorderPane {
         ScrollPane list = new ScrollPane(new VBox(empty, rows));
         list.setFitToWidth(true);
         list.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        VBox footer = new VBox(message, help);
+        HBox location = new HBox(folder, change);
+        location.getStyleClass().add("location");
+        VBox footer = new VBox(problem, message, help, location);
         footer.getStyleClass().add("footer");
         setTop(header);
         setCenter(list);
@@ -100,7 +109,7 @@ final class InstancesView extends BorderPane {
             });
         } catch (IOException | RuntimeException e) {
             Platform.runLater(() -> {
-                showMessage(texts.get("error", describe(e)));
+                showIn(problem, texts.get("error", describe(e)));
                 done.complete(null);
             });
         }
@@ -134,6 +143,9 @@ final class InstancesView extends BorderPane {
         connect.setDisable(snapshot.prismOpen());
         hint.setText(texts.get("closePrism"));
         hint.setVisible(snapshot.prismOpen());
+        showIn(problem, snapshot.conflict().map(command -> texts.get("generalConflict", command)).orElse(""));
+        folder.setText(snapshot.folder().map(Path::toString).orElse(""));
+        change.setVisible(snapshot.found());
         empty.setVisible(snapshot.found() && snapshot.rows().isEmpty());
         help.setText(!snapshot.found() ? texts.get("help.notFound")
                 : texts.get("help") + (snapshot.connected() ? "" : " " + texts.get("help.disconnected")));
@@ -151,8 +163,12 @@ final class InstancesView extends BorderPane {
     }
 
     private void showMessage(String text) {
-        message.setText(text);
-        message.setVisible(!text.isEmpty());
+        showIn(message, text);
+    }
+
+    private static void showIn(Label label, String text) {
+        label.setText(text);
+        label.setVisible(!text.isEmpty());
     }
 
     private void toggle(Row row, boolean value) {
@@ -161,16 +177,20 @@ final class InstancesView extends BorderPane {
 
     private void pressConnect() {
         if (!shown.found()) {
-            DirectoryChooser chooser = new DirectoryChooser();
-            chooser.setTitle(texts.get("choose"));
-            File folder = chooser.showDialog(getScene().getWindow());
-            if (folder != null) {
-                choose(folder.toPath());
-            }
+            pressChoose();
         } else if (shown.connected()) {
             run(model::disconnect);
         } else {
             run(model::connect);
+        }
+    }
+
+    private void pressChoose() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle(texts.get("choose"));
+        File chosen = chooser.showDialog(getScene().getWindow());
+        if (chosen != null) {
+            choose(chosen.toPath());
         }
     }
 

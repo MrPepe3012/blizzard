@@ -120,13 +120,15 @@ class LaunchHookTest {
     void namesTheInstancesItCannotConnect() throws IOException {
         Path own = instance("propio", "OverrideCommands=true\nPreLaunchCommand=a & b\n");
         instance("normal", "");
+        assertTrue(hook.generalConflict().isEmpty());
         assertEquals(List.of("propio"), hook.conflicts().stream().map(PrismInstance::name).toList());
         hook.install();
         assertTrue(hook.isInstalled());
         assertEquals("a & b", command(own));
 
         write(config, HEADER + "PreLaunchCommand=x | y\n");
-        assertEquals(List.of("normal", "propio"), hook.conflicts().stream().map(PrismInstance::name).toList());
+        assertEquals(List.of("propio"), hook.conflicts().stream().map(PrismInstance::name).toList());
+        assertEquals("x | y", hook.generalConflict().orElseThrow());
         hook.install();
         assertEquals("x | y", command(config));
     }
@@ -141,5 +143,15 @@ class LaunchHookTest {
         assertTrue(moved.isInstalled());
         moved.uninstall();
         assertEquals("", command(config));
+    }
+
+    /** The name that this setting had in old versions of Prism, which still reads it. */
+    @Test
+    void keepsACommandWithItsOldName() throws IOException {
+        write(config, HEADER + "PreLaunchCmd=mio.exe\n");
+        hook.install();
+        assertEquals(added("mio.exe"), command(config));
+        hook.uninstall();
+        assertEquals("mio.exe", command(config));
     }
 }

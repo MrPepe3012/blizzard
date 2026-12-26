@@ -15,6 +15,7 @@ import dev.blizzard.hub.OptionsSync;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,6 +49,7 @@ class InstancesViewTest {
     private HubFolder hub;
     private PrismFolder prism;
     private boolean prismOpen;
+    private boolean broken;
     private InstancesView view;
     private Stage stage;
 
@@ -96,7 +98,7 @@ class InstancesViewTest {
         Path recent = instance("PvP 26.3", "26.3", "net.fabricmc.fabric-loader", "version:5023\nfov:0.5\n");
         OptionsSync.connect(hub, recent, 5023).save("Mis controles");
         instance("Pruebas", "1.20.1", null, "version:3465\nfov:0.0\n");
-        instance("Skyblock", "1.8.9", "net.minecraftforge", "fov:0.0\n");
+        instance("Skyblock", "1.8.9", "net.minecraftforge", "fov:0.0\nkey_key.jump:57\n");
     }
 
     private void show(String language) throws Exception {
@@ -116,6 +118,9 @@ class InstancesViewTest {
     }
 
     private LaunchHook hook(PrismFolder folder) {
+        if (broken) {
+            throw new IllegalStateException("disk");
+        }
         return TestHooks.create(folder, hub, () -> prismOpen);
     }
 
@@ -301,5 +306,83 @@ class InstancesViewTest {
         toggle(0);
         assertEquals(40, onScreen(() -> view.lookupAll(".instance").size()));
         screenshot("many-es");
+    }
+
+    /** As Minecraft 1.8 writes it on Windows. */
+    @Test
+    void optionsThatAreNotInUtf8AreUsedToo() throws Exception {
+        samples();
+        Files.write(prism.root().resolve("instances/Skyblock/minecraft/options.txt"),
+                "fov:0.0\nkey_key.jump:57\nresourcePacks:[\"\u00a7bPvP.zip\"]\n".getBytes(StandardCharsets.ISO_8859_1));
+        show("es");
+        toggle(2);
+        assertEquals("Skyblock|1.8.9 · Forge|Al abrirla: «Mis controles»|Solo ratón, sonido y vídeo básico", row(2));
+        toggle(2);
+        assertEquals("Skyblock|1.8.9 · Forge|No sincroniza", row(2));
+    }
+
+    @Test
+    void oneUnreadableInstanceDoesNotHideTheOthers() throws Exception {
+        samples();
+        show("es");
+        toggle(0);
+        Path options = prism.root().resolve("instances/Pruebas/minecraft/options.txt");
+        Files.delete(options);
+        Files.createDirectory(options);
+        update();
+        assertEquals("Pruebas|1.20.1|No se pueden leer sus opciones", row(0));
+        assertEquals("PvP 26.3|26.3 · Fabric|Al día", row(1));
+        toggle(0);
+        assertEquals("Pruebas|1.20.1|No sincroniza", row(0));
+    }
+
+    @Test
+    void explainsThatNewInstancesHaveToStartOnce() throws Exception {
+        samples();
+        instance("Nueva", "26.3", null, null);
+        show("es");
+        toggle(0);
+        assertEquals("Nueva|26.3|Tras abrirla una vez: «Mis controles»", row(0));
+    }
+
+    @Test
+    void changesToAnotherFolder() throws Exception {
+        samples();
+        PrismFolder old = new PrismFolder(Files.createDirectories(temp.resolve("viejo")));
+        Files.writeString(old.config(), HEADER);
+        show("es", Optional.of(old));
+        assertEquals(old.root().toString(), text("folder"));
+        assertTrue(onScreen(() -> find("change").isVisible()));
+        onScreen(() -> {
+            view.choose(prism.root());
+            return null;
+        });
+        update();
+        assertEquals(prism.root().toString(), text("folder"));
+        assertEquals("PvP 26.3|26.3 · Fabric|Al día", row(1));
+    }
+
+    @Test
+    void explainsWhyItCannotConnect() throws Exception {
+        samples();
+        Files.writeString(prism.config(), HEADER + "PreLaunchCommand=a & b\n");
+        show("es");
+        press("connect");
+        assertEquals("Prism Launcher sin conectar", text("connection"));
+        assertEquals("Prism Launcher ya ejecuta otro comando antes de cada partida, y Blizzard no se le puede añadir: a & b",
+                text("problem"));
+        assertEquals("PvP 26.3|26.3 · Fabric|Al día", row(1));
+        screenshot("conflict-es");
+    }
+
+    @Test
+    void errorsDisappearOnceSolved() throws Exception {
+        show("es");
+        broken = true;
+        update();
+        assertTrue(text("problem").startsWith("Algo ha fallado: "), text("problem"));
+        broken = false;
+        update();
+        assertFalse(onScreen(() -> find("problem").isVisible()));
     }
 }
