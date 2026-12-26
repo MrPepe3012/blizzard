@@ -1,0 +1,23 @@
+package dev.blizzard.app.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+
+class FileWorkTest extends ViewTest {
+    @Override
+    void update() {
+    }
+
+    /** Otherwise, nothing would ever be read again. */
+    @Test
+    void evenAnErrorIsAResult() throws Exception {
+        AtomicReference<Exception> shown = new AtomicReference<>();
+        new FileWork().run(() -> {
+            throw new NoClassDefFoundError("x");
+        }, done -> { }, shown::set).get(10, TimeUnit.SECONDS);
+        assertEquals("java.lang.NoClassDefFoundError: x", shown.get().getMessage());
+    }
+}

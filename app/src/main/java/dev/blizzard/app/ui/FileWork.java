@@ -23,6 +23,8 @@ final class FileWork {
                 result = () -> onDone.accept(value);
             } catch (Exception e) {
                 result = () -> onError.accept(e);
+            } catch (Error e) {
+                result = () -> onError.accept(new IllegalStateException(e));
             }
             Runnable handler = result;
             Platform.runLater(() -> {

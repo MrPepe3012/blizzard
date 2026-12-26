@@ -102,7 +102,7 @@ tasks.register('installer', Exec) {
 			'--main-jar', jar.archiveFileName.get(),
 			'--main-class', 'dev.blizzard.app.Main',
 			'--module-path', modules.asPath,
-			'--add-modules', 'javafx.controls,java.desktop',
+			'--add-modules', 'javafx.controls,java.desktop,java.logging,jdk.unsupported',
 			'--jlink-options', '--strip-debug --no-man-pages --no-header-files --generate-cds-archive',
 			'--java-options', '--enable-native-access=javafx.graphics',
 			'--java-options', '-Dblizzard.mods=$APPDIR/mods',
