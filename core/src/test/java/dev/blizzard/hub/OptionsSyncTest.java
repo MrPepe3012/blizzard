@@ -294,4 +294,114 @@ class OptionsSyncTest {
         assertEquals("key.keyboard.c", options("c").get("key_mod.zoom"));
         assertEquals("5023", options("c").get("version"));
     }
+
+    /** What the app does: it only knows where the instance is. */
+    private OptionsSync app(String instance) throws IOException {
+        return OptionsSync.peek(hub(), temp.resolve(instance)).orElseThrow();
+    }
+
+    private SavedState saveWithFov(String fov) throws IOException {
+        set("a", "fov", fov);
+        return a.save("fov " + fov);
+    }
+
+    @Test
+    void aRequestedStateIsLoadedOnce() throws IOException {
+        SavedState old = saveWithFov("0.1");
+        saveWithFov("0.2");
+        b.loadOnStart();
+        app("b").requestLoad(old);
+        assertEquals(old, app("b").pending().orElseThrow());
+        assertEquals(old, connect("b").loadOnStart().orElseThrow());
+        assertEquals("0.1", options("b").get("fov"));
+        assertTrue(app("b").pending().isEmpty());
+        assertTrue(connect("b").loadOnStart().isEmpty());
+    }
+
+    @Test
+    void theLastRequestWins() throws IOException {
+        SavedState one = saveWithFov("0.1");
+        SavedState two = saveWithFov("0.2");
+        saveWithFov("0.3");
+        app("b").requestLoad(two);
+        app("b").requestLoad(one);
+        assertEquals(one, b.loadOnStart().orElseThrow());
+        assertTrue(b.loadOnStart().isEmpty());
+    }
+
+    @Test
+    void aLaterSaveReplacesARequest() throws IOException {
+        SavedState old = saveWithFov("0.1");
+        app("b").requestLoad(old);
+        SavedState later = saveWithFov("0.3");
+        assertTrue(app("b").pending().isEmpty());
+        assertEquals(later, b.loadOnStart().orElseThrow());
+        assertTrue(b.loadOnStart().isEmpty());
+        assertEquals("0.3", options("b").get("fov"));
+    }
+
+    @Test
+    void aRequestAlsoWorksIfTheInstanceIsNotSynchronized() throws IOException {
+        SavedState old = saveWithFov("0.1");
+        b.setLoadsOnStart(false);
+        app("b").requestLoad(old);
+        saveWithFov("0.3");
+        assertEquals(old, connect("b").loadOnStart().orElseThrow());
+        assertEquals("0.1", options("b").get("fov"));
+        assertTrue(connect("b").loadOnStart().isEmpty());
+    }
+
+    @Test
+    void aRequestedStateThatIsGoneIsIgnored() throws IOException {
+        SavedState old = saveWithFov("0.1");
+        SavedState latest = saveWithFov("0.2");
+        app("b").requestLoad(old);
+        new StateStore(hub()).delete(old);
+        assertTrue(app("b").pending().isEmpty());
+        assertEquals(latest, b.loadOnStart().orElseThrow());
+    }
+
+    @Test
+    void aRequestWaitsForTheOptionsOfTheGame() throws IOException {
+        SavedState old = saveWithFov("0.1");
+        saveWithFov("0.2");
+        Files.createDirectories(temp.resolve("c"));
+        new Instances(hub()).connect(temp.resolve("c"), 0);
+        app("c").requestLoad(old);
+        assertTrue(OptionsSync.open(hub(), temp.resolve("c")).orElseThrow().loadOnStart().isEmpty());
+        write("c", "version:5023\nfov:0.9\n");
+        assertEquals(old, OptionsSync.open(hub(), temp.resolve("c")).orElseThrow().loadOnStart().orElseThrow());
+    }
+
+    /** The game is about to load the first one when the player asks for another. */
+    @Test
+    void aRequestMadeDuringALoadIsNotLost() throws IOException {
+        SavedState one = saveWithFov("0.1");
+        SavedState two = saveWithFov("0.2");
+        app("b").requestLoad(one);
+        assertEquals(one, b.pending().orElseThrow());
+        app("b").requestLoad(two);
+        b.load(one);
+        assertEquals(two, b.pending().orElseThrow());
+    }
+
+    @Test
+    void loadingByHandReplacesARequest() throws IOException {
+        SavedState one = saveWithFov("0.1");
+        SavedState two = saveWithFov("0.2");
+        app("b").requestLoad(one);
+        b.pending();
+        b.load(two);
+        assertTrue(b.pending().isEmpty());
+    }
+
+    @Test
+    void namesTheOptionsThatWouldBeOmitted() throws IOException {
+        write("a", "version:5023\nfov:0.5\nkey_key.jump:key.keyboard.j\nlastServer:x\n");
+        SavedState state = a.save("nuevo");
+        assertEquals(List.of(), app("b").omitted(state));
+        write("c", "version:1343\nfov:0.0\nkey_key.jump:57\n");
+        new Instances(hub()).connect(temp.resolve("c"), 1343);
+        assertEquals(List.of("key_key.jump"), app("c").omitted(state));
+    }
 }

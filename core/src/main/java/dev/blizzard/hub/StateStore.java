@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,21 +28,80 @@ public final class StateStore {
 
     public SavedState save(String name, InstanceRecord instance, OptionsFile options, boolean automatic)
             throws IOException {
+        return save(name, instance.id, instance.name, options, automatic);
+    }
+
+    /** Saves an edited copy of a state, which may no longer exist. */
+    public SavedState saveEdited(String name, SavedState base, OptionsFile options) throws IOException {
+        return save(name, base.instanceId(), base.instanceName(), options, false);
+    }
+
+    private SavedState save(String name, String instanceId, String instanceName, OptionsFile options,
+            boolean automatic) throws IOException {
         return folder.locked(() -> {
-            List<SavedState> states = list();
-            Instant now = Instant.now();
-            // Based on the time so that it also exceeds the order of states that no longer exist.
-            long order = Math.max(now.toEpochMilli(), states.isEmpty() ? 0 : states.get(0).order() + 1);
-            SavedState state = new SavedState(UUID.randomUUID().toString(), name, instance.id, instance.name,
-                    Instant.ofEpochMilli(now.toEpochMilli()), order, automatic);
+            SavedState state = new SavedState(UUID.randomUUID().toString(), name, instanceId, instanceName,
+                    Instant.ofEpochMilli(System.currentTimeMillis()), nextOrder(), automatic);
             // The description goes last: a state without it does not exist.
             HubFolder.write(optionsFile(state.id()), options.format());
-            HubFolder.write(descriptionFile(state.id()), GSON.toJson(describe(state)));
+            writeDescription(state);
             if (automatic) {
-                deleteOldAutomaticStates(instance.id);
+                deleteOldAutomaticStates(instanceId);
             }
             return state;
         });
+    }
+
+    /** Based on the time so that it also exceeds the order of states that no longer exist. */
+    private long nextOrder() throws IOException {
+        List<SavedState> states = list();
+        return Math.max(System.currentTimeMillis(), states.isEmpty() ? 0 : states.get(0).order() + 1);
+    }
+
+    private void writeDescription(SavedState state) throws IOException {
+        HubFolder.write(descriptionFile(state.id()), GSON.toJson(describe(state)));
+    }
+
+    /** Makes a state the latest save, the one that every synchronized instance takes. */
+    public SavedState useEverywhere(SavedState state) throws IOException {
+        return folder.locked(() -> {
+            SavedState save = existing(state).asSave(nextOrder());
+            writeDescription(save);
+            return save;
+        });
+    }
+
+    public SavedState rename(SavedState state, String name) throws IOException {
+        return folder.locked(() -> {
+            SavedState renamed = existing(state).withName(name);
+            writeDescription(renamed);
+            return renamed;
+        });
+    }
+
+    /** Moves a state to the trash. */
+    public void delete(SavedState state) throws IOException {
+        folder.locked(() -> {
+            existing(state);
+            for (Path file : List.of(descriptionFile(state.id()), optionsFile(state.id()))) {
+                HubFolder.move(file, folder.deletedOptions().resolve(file.getFileName()));
+            }
+            return null;
+        });
+    }
+
+    /** Brings a state back from the trash. */
+    public void restore(String id) throws IOException {
+        folder.locked(() -> {
+            for (Path file : List.of(optionsFile(id), descriptionFile(id))) {
+                HubFolder.move(folder.deletedOptions().resolve(file.getFileName()), file);
+            }
+            return null;
+        });
+    }
+
+    /** The state as it is now: another program may have changed or deleted it. */
+    private SavedState existing(SavedState state) throws IOException {
+        return find(state.id()).orElseThrow(() -> new NoSuchFileException(optionsFile(state.id()).toString()));
     }
 
     private void deleteOldAutomaticStates(String instanceId) throws IOException {

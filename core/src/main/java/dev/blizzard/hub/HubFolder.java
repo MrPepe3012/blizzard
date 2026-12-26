@@ -60,6 +60,10 @@ public record HubFolder(Path root) {
         return root.resolve("options");
     }
 
+    Path deletedOptions() {
+        return root.resolve("trash/options");
+    }
+
     Path instances() {
         return root.resolve("instances");
     }
@@ -86,6 +90,11 @@ public record HubFolder(Path root) {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    static void move(Path file, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        replace(file, target);
     }
 
     private static void replace(Path temp, Path file) throws IOException {

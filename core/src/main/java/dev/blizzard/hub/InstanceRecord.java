@@ -13,6 +13,10 @@ public final class InstanceRecord {
     public String lastState;
     /** The order of the latest save that it has already taken or skipped. */
     public long lastOrder;
+    /** The state that the player has asked this instance to load, or null. */
+    public String pendingState;
+    /** The order of the latest save at that moment. A later one replaces the request. */
+    public long pendingOrder;
 
     InstanceRecord copy() {
         InstanceRecord copy = new InstanceRecord();
@@ -23,6 +27,8 @@ public final class InstanceRecord {
         copy.loadOnStart = loadOnStart;
         copy.lastState = lastState;
         copy.lastOrder = lastOrder;
+        copy.pendingState = pendingState;
+        copy.pendingOrder = pendingOrder;
         return copy;
     }
 }

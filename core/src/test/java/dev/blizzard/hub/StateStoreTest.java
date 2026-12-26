@@ -1,6 +1,7 @@
 package dev.blizzard.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -125,5 +126,66 @@ class StateStoreTest {
         Files.write(root.resolve("options/" + garbled.id() + ".txt"), new byte[] {(byte) 0xFF, (byte) 0xFE, ':', 0});
         assertEquals(List.of(good), store.list());
         assertEquals(good, store.latestSave().orElseThrow());
+    }
+
+    @Test
+    void anOldStateBecomesTheLatestSave() throws IOException {
+        SavedState old = store.save("viejo", a, OPTIONS, false);
+        SavedState automatic = store.save("auto", a, OPTIONS, true);
+        SavedState recent = store.save("nuevo", a, OPTIONS, false);
+        SavedState used = store.useEverywhere(old);
+        assertEquals(used, store.latestSave().orElseThrow());
+        assertTrue(used.order() > recent.order());
+        assertEquals(old.id(), used.id());
+        assertEquals(old.time(), used.time());
+        assertEquals(OPTIONS, store.read(used));
+        store.useEverywhere(automatic);
+        assertEquals(automatic.id(), store.latestSave().orElseThrow().id());
+    }
+
+    @Test
+    void renames() throws IOException {
+        SavedState state = store.save("antes", a, OPTIONS, false);
+        SavedState renamed = store.rename(state, "después");
+        assertEquals("después", renamed.name());
+        assertEquals(List.of(renamed), store.list());
+        assertEquals(state.order(), renamed.order());
+    }
+
+    @Test
+    void deletedStatesCanBeRestored() throws IOException {
+        SavedState state = store.save("uno", a, OPTIONS, false);
+        SavedState other = store.save("dos", a, OPTIONS, false);
+        store.delete(state);
+        assertEquals(List.of(other), store.list());
+        try (var files = Files.list(root.resolve("options"))) {
+            assertEquals(2, files.count());
+        }
+        store.restore(state.id());
+        assertEquals(List.of(other, state), store.list());
+        assertEquals(OPTIONS, store.read(state));
+    }
+
+    /** Another program may have deleted it meanwhile. */
+    @Test
+    void aStateThatIsGoneCannotBeChanged() throws IOException {
+        SavedState state = store.save("uno", a, OPTIONS, false);
+        store.delete(state);
+        assertThrows(IOException.class, () -> store.rename(state, "dos"));
+        assertThrows(IOException.class, () -> store.useEverywhere(state));
+        assertThrows(IOException.class, () -> store.delete(state));
+        assertEquals(List.of(), store.list());
+    }
+
+    @Test
+    void anEditedStateIsANewSave() throws IOException {
+        SavedState base = store.save("base", a, OPTIONS, false);
+        OptionsFile edited = OptionsFile.parse("version:5023\nfov:0.7\ndesconocida:x:y\n");
+        store.delete(base);
+        SavedState saved = store.saveEdited("editado", base, edited);
+        assertEquals(saved, store.latestSave().orElseThrow());
+        assertEquals("Instancia A", saved.instanceName());
+        assertTrue(saved.order() > base.order());
+        assertEquals(edited, store.read(saved));
     }
 }

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.blizzard.hub.OptionsMerge.Difference;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -144,5 +146,13 @@ class OptionsMergeTest {
                 "800x600@60:24", "fov", "0.5", "mainHand", "\"left\""),
                 OptionsMerge.apply(current, state, 2586).values());
         assertFalse(OptionsMerge.differ(parse("version:2586\nrenderClouds:fast\nao:2\n"), state));
+    }
+
+    @Test
+    void differencesAreThoseOfThePlayer() {
+        assertEquals(List.of(new Difference("fov", "0.0", "0.5"), new Difference("solo_a", "1", null),
+                new Difference("solo_b", null, "2")), OptionsMerge.differences(
+                parse("version:5023\nfov:0.0\ngamma:1.0\nsolo_a:1\nlastServer:x\n"),
+                parse("version:5024\nsolo_b:2\ngamma:1.0\nfov:0.5\nlastServer:y\n")));
     }
 }

@@ -10,4 +10,11 @@ import java.time.Instant;
  */
 public record SavedState(String id, String name, String instanceId, String instanceName, Instant time, long order,
         boolean automatic) {
+    SavedState withName(String newName) {
+        return new SavedState(id, newName, instanceId, instanceName, time, order, automatic);
+    }
+
+    SavedState asSave(long newOrder) {
+        return new SavedState(id, name, instanceId, instanceName, time, newOrder, false);
+    }
 }

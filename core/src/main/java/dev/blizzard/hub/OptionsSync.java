@@ -8,6 +8,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Saves and loads the options of one instance. It works on its options.txt, whether or not the game is open. */
@@ -91,7 +92,7 @@ public final class OptionsSync {
 
     public boolean loadsOnStart() {
         try {
-            record = instances.latest(record);
+            refresh();
         } catch (IOException e) {
             // The last known value is good enough to show it.
         }
@@ -102,17 +103,56 @@ public final class OptionsSync {
         record = instances.update(record, changed -> changed.loadOnStart = value);
     }
 
-    /** Loads the latest save if this instance has not had it yet. To be called before the game reads its options. */
+    /** Another program may have changed the record, but not the version of the game. */
+    private void refresh() throws IOException {
+        int gameVersion = record.gameVersion;
+        record = instances.latest(record);
+        record.gameVersion = gameVersion;
+    }
+
+    /** Loads what this instance has not had yet. To be called before the game reads its options. */
     public Optional<SavedState> loadOnStart() throws IOException {
-        if (!record.loadOnStart) {
+        Optional<SavedState> next = next();
+        if (next.isEmpty() || !isReadyFor(next.get())) {
             return Optional.empty();
         }
-        Optional<SavedState> latest = states.latestSave().filter(state -> state.order() > record.lastOrder);
-        if (latest.isEmpty() || !isReadyFor(latest.get())) {
+        load(next.get());
+        return next;
+    }
+
+    /** The state that this instance has to load next: the one that the player asked for or a new save. */
+    public Optional<SavedState> next() throws IOException {
+        return next(states.latestSave());
+    }
+
+    /** Like {@link #next()}, for many instances: finding the latest save means reading every state. */
+    public Optional<SavedState> next(Optional<SavedState> latestSave) throws IOException {
+        Optional<SavedState> pending = pending();
+        return pending.isPresent() || !record.loadOnStart ? pending : latestSave.filter(state -> !hasTaken(state));
+    }
+
+    /** The state that the player has asked this instance to load, unless there is a later save. */
+    public Optional<SavedState> pending() throws IOException {
+        refresh();
+        if (record.pendingState == null || record.loadOnStart
+                && states.latestSave().filter(save -> save.order() > record.pendingOrder).isPresent()) {
             return Optional.empty();
         }
-        load(latest.get());
-        return latest;
+        return states.find(record.pendingState);
+    }
+
+    /** Asks this instance to load a state as soon as it can: now if its game has the mod, or before it opens. */
+    public void requestLoad(SavedState state) throws IOException {
+        long latest = states.latestSave().map(SavedState::order).orElse(0L);
+        record = instances.update(record, changed -> {
+            changed.pendingState = state.id();
+            changed.pendingOrder = latest;
+        });
+    }
+
+    /** The options of a state that this instance cannot take because of its version. */
+    public List<String> omitted(SavedState state) throws IOException {
+        return isReadyFor(state) ? OptionsMerge.omitted(current(), states.read(state), record.gameVersion) : List.of();
     }
 
     public SavedState save(String name) throws IOException {
@@ -164,9 +204,14 @@ public final class OptionsSync {
     }
 
     private void remember(SavedState state, long order) throws IOException {
+        String known = record.pendingState;
         record = instances.update(record, changed -> {
             changed.lastState = state.id();
             changed.lastOrder = Math.max(changed.lastOrder, order);
+            // Otherwise the player has asked for another one in the meantime.
+            if (state.id().equals(changed.pendingState) || Objects.equals(known, changed.pendingState)) {
+                changed.pendingState = null;
+            }
         });
     }
 }

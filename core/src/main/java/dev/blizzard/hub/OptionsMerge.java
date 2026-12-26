@@ -5,7 +5,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -54,7 +57,7 @@ public final class OptionsMerge {
         }
         current.values().forEach(values::putIfAbsent);
         state.values().forEach((name, value) -> {
-            if (!INSTANCE_ONLY.contains(name) && (!newer || sameFormat(values.get(name), value))) {
+            if (isPreference(name) && (!newer || sameFormat(values.get(name), value))) {
                 values.put(name, value);
             }
         });
@@ -133,9 +136,37 @@ public final class OptionsMerge {
             return true;
         }
         return state.values().entrySet().stream()
-                .filter(option -> shareAll ? !INSTANCE_ONLY.contains(option.getKey()) : isUnchanged(option.getKey()))
+                .filter(option -> shareAll ? isPreference(option.getKey()) : isUnchanged(option.getKey()))
                 .anyMatch(option -> sameFormat(current.values().get(option.getKey()), option.getValue())
                         && !current.values().get(option.getKey()).equals(option.getValue()));
+    }
+
+    /** An option with another value in each side, or null in the one that does not have it. */
+    public record Difference(String name, String left, String right) {
+    }
+
+    /** Every option that is not equal in both, other than those that describe the instance. */
+    public static List<Difference> differences(OptionsFile left, OptionsFile right) {
+        Set<String> names = new LinkedHashSet<>(left.values().keySet());
+        names.addAll(right.values().keySet());
+        return names.stream().filter(OptionsMerge::isPreference)
+                .map(name -> new Difference(name, left.values().get(name), right.values().get(name)))
+                .filter(difference -> !Objects.equals(difference.left(), difference.right()))
+                .toList();
+    }
+
+    /** False for the options that describe the instance, which are never applied to another one. */
+    public static boolean isPreference(String option) {
+        return !INSTANCE_ONLY.contains(option);
+    }
+
+    /** The options of a state that an instance cannot take because of its version. */
+    static List<String> omitted(OptionsFile current, OptionsFile state, int gameVersion) {
+        Map<String, String> applied = apply(current, state, gameVersion).values();
+        return state.values().entrySet().stream()
+                .filter(option -> isPreference(option.getKey())
+                        && !option.getValue().equals(applied.get(option.getKey())))
+                .map(Map.Entry::getKey).toList();
     }
 
     /** Adds the keys that only the previous state has: those of mods that are missing in this instance. */
