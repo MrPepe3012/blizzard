@@ -2,149 +2,36 @@ package dev.blizzard.app.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.blizzard.app.InstancesModel;
-import dev.blizzard.app.PrismLocation;
-import dev.blizzard.app.prism.LaunchHook;
 import dev.blizzard.app.prism.PrismFolder;
-import dev.blizzard.app.prism.TestHooks;
-import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.Callable;
-import java.util.concurrent.FutureTask;
 import java.util.stream.Collectors;
-import javafx.application.Platform;
-import javafx.scene.Node;
-import javafx.scene.Parent;
-import javafx.scene.Scene;
-import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.Labeled;
-import javafx.scene.image.WritableImage;
-import javafx.stage.Stage;
-import javax.imageio.ImageIO;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /** Uses the real window with a sample folder of Prism Launcher. */
-class InstancesViewTest {
-    private static final String HEADER = "[General]\nConfigVersion=1.3\n";
-
-    @TempDir
-    private Path temp;
-    private HubFolder hub;
-    private PrismFolder prism;
-    private boolean prismOpen;
-    private boolean broken;
-    private InstancesView view;
-    private Stage stage;
-
-    @BeforeAll
-    static void startJavaFx() {
-        Platform.startup(() -> { });
-        Platform.setImplicitExit(false);
-    }
-
-    @BeforeEach
-    void setUp() throws IOException {
-        hub = new HubFolder(temp.resolve("hub"));
-        prism = new PrismFolder(Files.createDirectories(temp.resolve("prism")));
-        Files.writeString(prism.config(), HEADER);
-    }
-
-    @AfterEach
-    void close() throws Exception {
-        if (stage != null) {
-            onScreen(() -> {
-                stage.close();
-                return null;
-            });
-        }
-    }
-
-    private static <T> T onScreen(Callable<T> action) throws Exception {
-        FutureTask<T> task = new FutureTask<>(action);
-        Platform.runLater(task);
-        return task.get();
-    }
-
-    private Path instance(String name, String version, String loader, String options) throws IOException {
-        Path root = Files.createDirectories(prism.root().resolve("instances").resolve(name));
-        Files.writeString(root.resolve("instance.cfg"), HEADER + "name=" + name + "\n");
-        Files.writeString(root.resolve("mmc-pack.json"), "{\"components\":[{\"uid\":\"net.minecraft\",\"version\":\""
-                + version + "\"}" + (loader == null ? "" : ",{\"uid\":\"" + loader + "\",\"version\":\"1\"}") + "]}");
-        Path gameDir = Files.createDirectories(root.resolve("minecraft"));
-        if (options != null) {
-            Files.writeString(gameDir.resolve("options.txt"), options);
-        }
-        return gameDir;
-    }
-
-    private void samples() throws IOException {
-        Path recent = instance("PvP 26.3", "26.3", "net.fabricmc.fabric-loader", "version:5023\nfov:0.5\n");
-        OptionsSync.connect(hub, recent, 5023).save("Mis controles");
-        instance("Pruebas", "1.20.1", null, "version:3465\nfov:0.0\n");
-        instance("Skyblock", "1.8.9", "net.minecraftforge", "fov:0.0\nkey_key.jump:57\n");
-    }
+class InstancesViewTest extends ViewTest {
+    private InstancesView instances;
 
     private void show(String language) throws Exception {
         show(language, Optional.of(prism));
     }
 
     private void show(String language, Optional<PrismFolder> byDefault) throws Exception {
-        view = onScreen(() -> {
-            InstancesModel model = new InstancesModel(hub, new PrismLocation(hub, byDefault), this::hook);
-            InstancesView created = new InstancesView(model, new Texts(Locale.of(language)));
-            stage = new Stage();
-            stage.setScene(new Scene(created, 760, 460));
-            stage.show();
-            return created;
-        });
+        instances = open(() -> new InstancesView(instances(byDefault), new Texts(Locale.of(language)), new FileWork()));
         update();
     }
 
-    private LaunchHook hook(PrismFolder folder) {
-        if (broken) {
-            throw new IllegalStateException("disk");
-        }
-        return TestHooks.create(folder, hub, () -> prismOpen);
-    }
-
-    private void update() throws Exception {
-        view.refresh().get();
+    @Override
+    void update() throws Exception {
+        instances.refresh().get();
         onScreen(() -> null);
-    }
-
-    private void press(String id) throws Exception {
-        onScreen(() -> {
-            ((ButtonBase) find(id)).fire();
-            return null;
-        });
-        update();
-    }
-
-    private Node find(String id) {
-        Node node = view.lookup("#" + id);
-        assertNotNull(node, id);
-        return node;
-    }
-
-    private String text(String id) throws Exception {
-        return onScreen(() -> ((Labeled) find(id)).getText());
     }
 
     /** What one instance shows, from left to right. */
@@ -153,38 +40,12 @@ class InstancesViewTest {
                 .collect(Collectors.joining("|")));
     }
 
-    private static List<String> texts(Node node) {
-        if (!node.isVisible()) {
-            return List.of();
-        }
-        if (node instanceof Labeled labeled) {
-            return labeled.getText().isEmpty() ? List.of() : List.of(labeled.getText());
-        }
-        return node instanceof Parent parent
-                ? parent.getChildrenUnmodifiable().stream().flatMap(child -> texts(child).stream()).toList()
-                : List.of();
-    }
-
     private void toggle(int index) throws Exception {
         onScreen(() -> {
             ((CheckBox) view.lookupAll(".instance").stream().toList().get(index).lookup(".check-box")).fire();
             return null;
         });
         update();
-    }
-
-    private void screenshot(String name) throws Exception {
-        WritableImage image = onScreen(() -> view.getScene().snapshot(null));
-        BufferedImage copy = new BufferedImage((int) image.getWidth(), (int) image.getHeight(),
-                BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < copy.getHeight(); y++) {
-            for (int x = 0; x < copy.getWidth(); x++) {
-                copy.setRGB(x, y, image.getPixelReader().getArgb(x, y));
-            }
-        }
-        File folder = new File(System.getProperty("blizzard.screenshots"));
-        folder.mkdirs();
-        ImageIO.write(copy, "png", new File(folder, name + ".png"));
     }
 
     @Test
@@ -253,13 +114,13 @@ class InstancesViewTest {
         assertEquals("Elegir carpeta…", text("connect"));
         screenshot("not-found-es");
         onScreen(() -> {
-            view.choose(temp);
+            instances.choose(temp);
             return null;
         });
         update();
         assertEquals("En esa carpeta no está prismlauncher.cfg.", text("message"));
         onScreen(() -> {
-            view.choose(prism.root());
+            instances.choose(prism.root());
             return null;
         });
         update();
@@ -354,7 +215,7 @@ class InstancesViewTest {
         assertEquals(old.root().toString(), text("folder"));
         assertTrue(onScreen(() -> find("change").isVisible()));
         onScreen(() -> {
-            view.choose(prism.root());
+            instances.choose(prism.root());
             return null;
         });
         update();

@@ -1,6 +1,7 @@
 package dev.blizzard.app.ui;
 
 import dev.blizzard.app.InstancesModel;
+import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.PrismLocation;
 import dev.blizzard.app.prism.HookCommand;
 import dev.blizzard.app.prism.LaunchHook;
@@ -31,15 +32,18 @@ public final class App extends Application {
         Path home = Path.of(System.getProperty("user.home"));
         HubFolder hub = HubFolder.locate(System.getenv(), system, home);
         PrismLocation location = new PrismLocation(hub, PrismFolder.locate(System.getenv(), system, home));
-        InstancesView view = new InstancesView(
-                new InstancesModel(hub, location, prism -> new LaunchHook(prism, hub, syncProgram())),
-                new Texts(Locale.getDefault(Locale.Category.DISPLAY)));
+        InstancesModel instances = new InstancesModel(hub, location,
+                prism -> new LaunchHook(prism, hub, syncProgram()));
+        Texts texts = new Texts(Locale.getDefault(Locale.Category.DISPLAY));
+        FileWork files = new FileWork();
+        MainView view = new MainView(new InstancesView(instances, texts, files),
+                new OptionsView(new OptionsModel(hub, instances), texts, files), texts);
 
         stage.setTitle("Blizzard");
         stage.getIcons().add(new Image(App.class.getResourceAsStream("icon.png")));
-        stage.setScene(new Scene(view, 760, 480));
-        stage.setMinWidth(620);
-        stage.setMinHeight(320);
+        stage.setScene(new Scene(view, 940, 600));
+        stage.setMinWidth(820);
+        stage.setMinHeight(420);
         stage.show();
 
         reading = view.refresh();

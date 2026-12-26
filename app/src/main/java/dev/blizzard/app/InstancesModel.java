@@ -42,7 +42,7 @@ public final class InstancesModel {
      * One instance.
      *
      * @param isSynchronized whether it takes the saved options
-     * @param save           the name of the latest save, or empty
+     * @param save           the name of the state that it will load, or empty
      * @param limited        whether it can only take a few options, because of its version
      * @param conflict whether Prism cannot run Blizzard before it, because of a command that it already has
      */
@@ -94,24 +94,44 @@ public final class InstancesModel {
     }
 
     private Row row(PrismInstance instance, Optional<SavedState> save, boolean conflict) {
-        String name = save.map(SavedState::name).orElse("");
         boolean on = false;
         try {
-            on = new Instances(hub).find(instance.gameDir()).filter(record -> record.loadOnStart).isPresent();
-            if (!on) {
-                return new Row(instance, false, Status.OFF, name, false, false);
+            Optional<InstanceRecord> record = new Instances(hub).find(instance.gameDir());
+            on = record.filter(known -> known.loadOnStart).isPresent();
+            if (!on && (record.isEmpty() || record.get().pendingState == null)) {
+                return new Row(instance, false, Status.OFF, "", false, false);
             }
             OptionsSync sync = OptionsSync.peek(hub, instance.gameDir()).orElseThrow();
-            if (save.isEmpty()) {
-                return new Row(instance, true, Status.WAITING, name, false, conflict);
+            Optional<SavedState> next = sync.next(save);
+            if (next.isEmpty()) {
+                boolean limited = on && save.isPresent() && !sync.sharesEverything(save.get());
+                Status status = !on ? Status.OFF : save.isEmpty() ? Status.WAITING : Status.UP_TO_DATE;
+                return new Row(instance, on, status, "", limited, on && conflict);
             }
-            Status status = sync.hasTaken(save.get()) ? Status.UP_TO_DATE
-                    : sync.isReadyFor(save.get()) ? Status.PENDING : Status.NEW;
-            boolean limited = status != Status.NEW && !sync.sharesEverything(save.get());
-            return new Row(instance, true, status, name, limited, conflict);
+            boolean ready = sync.isReadyFor(next.get());
+            return new Row(instance, on, ready ? Status.PENDING : Status.NEW, next.get().name(),
+                    ready && !sync.sharesEverything(next.get()), conflict);
         } catch (IOException | RuntimeException e) {
             // The others can still be used.
-            return new Row(instance, on, Status.UNREADABLE, name, false, conflict);
+            return new Row(instance, on, Status.UNREADABLE, "", false, conflict);
+        }
+    }
+
+    /** Asks every synchronized instance to load a state, which those with the mod do at once if they are open. */
+    void requestEverywhere(SavedState state) throws IOException {
+        Optional<PrismFolder> prism = location.find();
+        if (prism.isEmpty()) {
+            return;
+        }
+        for (PrismInstance instance : prism.get().instances()) {
+            try {
+                Optional<OptionsSync> sync = OptionsSync.peek(hub, instance.gameDir());
+                if (sync.isPresent() && sync.get().loadsOnStart()) {
+                    sync.get().requestLoad(state);
+                }
+            } catch (IOException | RuntimeException e) {
+                // It is also the latest save, so this instance still takes it when it is opened.
+            }
         }
     }
 

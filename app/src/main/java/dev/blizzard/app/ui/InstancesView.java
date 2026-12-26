@@ -7,11 +7,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -32,9 +28,7 @@ final class InstancesView extends BorderPane {
 
     private final InstancesModel model;
     private final Texts texts;
-    /** Reads and changes files one at a time, and never makes the window wait. */
-    private final ExecutorService files = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("Files").factory());
+    private final FileWork files;
     private final Label connection = label("connection", "connection");
     private final Label hint = label("hint", "dim");
     private final Button connect = new Button();
@@ -48,9 +42,10 @@ final class InstancesView extends BorderPane {
     private final VBox rows = new VBox();
     private Snapshot shown;
 
-    InstancesView(InstancesModel model, Texts texts) {
+    InstancesView(InstancesModel model, Texts texts, FileWork files) {
         this.model = model;
         this.texts = texts;
+        this.files = files;
         connect.setId("connect");
         connect.setOnAction(event -> pressConnect());
         change.setId("change");
@@ -95,42 +90,17 @@ final class InstancesView extends BorderPane {
 
     /** Shows what has changed on the disk. The result is done once it is on the screen. */
     Future<?> refresh() {
-        CompletableFuture<Void> done = new CompletableFuture<>();
-        files.execute(() -> read(done));
-        return done;
+        return files.run(model::read, this::show, e -> showIn(problem, texts.error(e)));
     }
 
-    private void read(CompletableFuture<Void> done) {
-        try {
-            Snapshot snapshot = model.read();
-            Platform.runLater(() -> {
-                show(snapshot);
-                done.complete(null);
-            });
-        } catch (IOException | RuntimeException e) {
-            Platform.runLater(() -> {
-                showIn(problem, texts.get("error", describe(e)));
-                done.complete(null);
-            });
-        }
-    }
-
+    /** Also refreshes after a failure: the switch goes back to what is on the disk. */
     private void run(Action action) {
         showMessage("");
-        files.execute(() -> {
-            try {
-                action.run();
-            } catch (IOException | RuntimeException e) {
-                Platform.runLater(() -> showMessage(texts.get("error", describe(e))));
-            }
-            // Also after a failure: the switch goes back to what is on the disk.
-            read(new CompletableFuture<>());
-        });
-    }
-
-    private static String describe(Exception e) {
-        String type = e.getClass().getSimpleName();
-        return e.getMessage() == null ? type : e.getMessage() + " (" + type + ")";
+        files.run(() -> {
+            action.run();
+            return null;
+        }, done -> { }, e -> showMessage(texts.error(e)));
+        refresh();
     }
 
     private void show(Snapshot snapshot) {
@@ -195,10 +165,12 @@ final class InstancesView extends BorderPane {
     }
 
     void choose(Path folder) {
-        run(() -> {
-            if (!model.choose(folder)) {
-                Platform.runLater(() -> showMessage(texts.get("notPrism")));
+        showMessage("");
+        files.run(() -> model.choose(folder), found -> {
+            if (!found) {
+                showMessage(texts.get("notPrism"));
             }
-        });
+        }, e -> showMessage(texts.error(e)));
+        refresh();
     }
 }
