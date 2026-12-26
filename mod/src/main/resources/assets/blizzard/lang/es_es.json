@@ -62,5 +62,13 @@
   "blizzard.options.save.name": "Nombre",
   "blizzard.options.save.confirm": "Guardar",
   "blizzard.options.save.failed": "No se pudo guardar. Consulte el registro del juego.",
-  "blizzard.options.save.done": "Opciones guardadas"
+  "blizzard.options.save.done": "Opciones guardadas",
+  "blizzard.options.load.title": "Cargar opciones",
+  "blizzard.options.load.confirm": "Cargar",
+  "blizzard.options.load.on_start": "Cargar el último SAVE al arrancar",
+  "blizzard.options.load.automatic": "Antes de cargar «%s»",
+  "blizzard.options.load.empty": "Aún no hay opciones guardadas. Use SAVE para crear las primeras.",
+  "blizzard.options.load.failed": "No se pudo cargar. Consulte el registro del juego.",
+  "blizzard.options.load.setting_failed": "No se pudo guardar el cambio. Consulte el registro del juego.",
+  "blizzard.options.load.done": "Opciones cargadas"
 }

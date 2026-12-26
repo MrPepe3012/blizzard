@@ -62,5 +62,13 @@
   "blizzard.options.save.name": "Name",
   "blizzard.options.save.confirm": "Save",
   "blizzard.options.save.failed": "Could not save. See the game log.",
-  "blizzard.options.save.done": "Options saved"
+  "blizzard.options.save.done": "Options saved",
+  "blizzard.options.load.title": "Load options",
+  "blizzard.options.load.confirm": "Load",
+  "blizzard.options.load.on_start": "Load the latest SAVE on start",
+  "blizzard.options.load.automatic": "Before loading “%s”",
+  "blizzard.options.load.empty": "There are no saved options yet. Use SAVE to create the first ones.",
+  "blizzard.options.load.failed": "Could not load. See the game log.",
+  "blizzard.options.load.setting_failed": "Could not save the change. See the game log.",
+  "blizzard.options.load.done": "Options loaded"
 }

@@ -41,7 +41,7 @@ public final class OptionsButtons {
         AbstractWidget load = find(screen, LOAD);
         if (save == null || load == null) {
             save = button(client, screen, SAVE, "save", SaveStateScreen::new);
-            load = button(client, screen, LOAD, "load", parent -> parent);
+            load = button(client, screen, LOAD, "load", LoadStateScreen::new);
             Screens.getWidgets(screen).add(save);
             Screens.getWidgets(screen).add(load);
         }
