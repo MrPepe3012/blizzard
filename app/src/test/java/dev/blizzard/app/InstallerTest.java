@@ -1,0 +1,158 @@
+package dev.blizzard.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.blizzard.app.folders.OpenGamesTest;
+import dev.blizzard.hub.HubFolder;
+import dev.blizzard.hub.Instances;
+import dev.blizzard.hub.OptionsSync;
+import java.awt.Rectangle;
+import java.awt.Robot;
+import java.awt.Toolkit;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Installs the app and uses the installed program with sample folders of Minecraft. */
+@Tag("installer")
+class InstallerTest {
+    private static final String OPTIONS = "version:1343\nfov:0.0\nkey_key.jump:57\n";
+    private static final String LOADED = "version:1343\nfov:0.5\nkey_key.jump:57\n";
+    private static final String HEADER = "[General]\nConfigVersion=1.3\n";
+
+    @TempDir
+    private Path temp;
+    private Path program;
+    private HubFolder hub;
+
+    private static void msiexec(String action, Path msi, String... properties) throws Exception {
+        Path log = Path.of(System.getProperty("blizzard.screenshots")).resolveSibling("msi.log");
+        String command = "msiexec " + action + " \"" + msi + "\" /qn /norestart /l*v \"" + log + "\" "
+                + String.join(" ", properties);
+        // Its arguments need quotes in the middle, which only cmd leaves alone.
+        Path script = Files.createTempFile("msi", ".bat");
+        Files.writeString(script, "@chcp 65001 >nul\r\n@start \"\" /wait " + command + "\r\n@exit /b %errorlevel%\r\n");
+        assertEquals(0, new ProcessBuilder("cmd", "/d", "/c", script.toString()).inheritIO().start().waitFor(),
+                command);
+    }
+
+    private static String powershell(String command) throws Exception {
+        return new String(new ProcessBuilder("powershell", "-NoProfile", "-Command", command).start()
+                .getInputStream().readAllBytes()).strip();
+    }
+
+    private static String title() throws Exception {
+        return powershell("(Get-Process Blizzard -ErrorAction SilentlyContinue).MainWindowTitle");
+    }
+
+    private static boolean isRunning() throws Exception {
+        return !powershell("Get-Process Blizzard -ErrorAction SilentlyContinue").isEmpty();
+    }
+
+    private static String autostart() throws Exception {
+        return powershell("(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).Blizzard");
+    }
+
+    private static void await(String what, Callable<Boolean> condition) throws Exception {
+        long start = System.nanoTime();
+        while (!condition.call()) {
+            assertTrue(System.nanoTime() - start < 60_000_000_000L, "it has not happened: " + what);
+            Thread.sleep(500);
+        }
+        System.out.println(what + " after " + (System.nanoTime() - start) / 1_000_000 + " ms");
+    }
+
+    private void open(String... arguments) throws Exception {
+        List<String> command = new ArrayList<>(List.of(program.toString()));
+        command.addAll(List.of(arguments));
+        ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
+        builder.environment().put("BLIZZARD_HOME", hub.root().toString());
+        builder.environment().put("PRISMLAUNCHER_DATA_DIR", temp.resolve("PrismLauncher").toString());
+        builder.start();
+    }
+
+    /** An instance of Prism Launcher, which is in the list. */
+    private Path folder(String name, String components, String options) throws Exception {
+        Path folder = Files.createDirectories(temp.resolve("José Ángel").resolve(name).resolve(".minecraft"));
+        Files.writeString(folder.resolveSibling("mmc-pack.json"), "{\"components\":[" + components + "]}");
+        Files.writeString(folder.resolve("options.txt"), options);
+        new Instances(hub).connect(folder, 1343);
+        return folder;
+    }
+
+    @Test
+    void installsWorksAndUninstalls() throws Exception {
+        Path msi;
+        try (var files = Files.list(Path.of(System.getProperty("blizzard.installer")))) {
+            msi = files.filter(file -> file.toString().endsWith(".msi")).findFirst().orElseThrow();
+        }
+        hub = new HubFolder(temp.resolve("José Ángel/hub"));
+        Path recent = Files.createDirectories(temp.resolve("nueva"));
+        Files.writeString(recent.resolve("options.txt"), "version:5023\nfov:0.5\nkey_key.jump:key.keyboard.j\n");
+        OptionsSync.connect(hub, recent, 5023).save("nuevo");
+        Path old = folder("Año 1.12", "{\"uid\":\"net.minecraft\",\"version\":\"1.12.2\"}", OPTIONS);
+        Path fabric = folder("PvP", "{\"uid\":\"net.minecraft\",\"version\":\"26.3\"},"
+                + "{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.19.5\"}", "version:5023\nfov:0.1\n");
+        Path prism = Files.createDirectories(temp.resolve("PrismLauncher")).resolve("prismlauncher.cfg");
+        Files.writeString(prism, HEADER + "PreLaunchCommand=\"cmd /d /c if exist \\\"C:\\\\\\\\Blizzard Sync.exe\\\""
+                + " \\\"C:\\\\\\\\Blizzard Sync.exe\\\" pre || exit 0\"\n");
+        Path folder = temp.resolve("José Ángel/Blizzard");
+        program = folder.resolve("Blizzard.exe");
+
+        msiexec("/i", msi, "INSTALLDIR=\"" + folder + "\"");
+        try {
+            Process game = OpenGamesTest.open(old);
+            open("--background");
+            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.7.0+26.3.jar")));
+            assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
+            await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
+            await("it starts with Windows", () -> autostart().equals("\"" + program + "\" --background"));
+            assertEquals("", title());
+            Thread.sleep(12_000);
+            assertEquals(OPTIONS, Files.readString(old.resolve("options.txt")));
+            game.getOutputStream().close();
+            game.waitFor();
+            await("the options are loaded", () -> Files.readString(old.resolve("options.txt")).equals(LOADED));
+
+            open();
+            await("the window is shown", () -> title().contains("Blizzard"));
+            Thread.sleep(3000);
+            screenshot("installed");
+            powershell("Get-Process Blizzard | ForEach-Object { $_.CloseMainWindow() }");
+            await("the window is closed", () -> title().isEmpty());
+            Thread.sleep(3000);
+            assertTrue(isRunning(), "it does not stay next to the clock");
+            screenshot("background");
+
+            msiexec("/fa", msi);
+            assertFalse(isRunning());
+            assertTrue(Files.exists(program));
+            open("--background");
+            await("it is open again", InstallerTest::isRunning);
+            Thread.sleep(5000);
+        } finally {
+            msiexec("/x", msi);
+        }
+        assertFalse(isRunning());
+        assertFalse(Files.exists(program));
+        assertEquals("", autostart());
+        assertEquals(LOADED, Files.readString(old.resolve("options.txt")));
+    }
+
+    /** For a person to look at. */
+    private static void screenshot(String name) throws Exception {
+        File picture = new File(System.getProperty("blizzard.screenshots"), name + ".png");
+        picture.getParentFile().mkdirs();
+        ImageIO.write(new Robot().createScreenCapture(new Rectangle(Toolkit.getDefaultToolkit().getScreenSize())),
+                "png", picture);
+    }
+}

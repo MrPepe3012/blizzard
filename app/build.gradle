@@ -4,12 +4,34 @@ plugins {
 
 repositories {
 	mavenCentral()
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Fabric'
+				url = 'https://maven.fabricmc.net/'
+			}
+		}
+		filter {
+			includeGroupByRegex 'net\\.fabricmc.*'
+		}
+	}
+}
+
+configurations {
+	/** What the app installs in the folders of Minecraft. */
+	mods {
+		transitive = false
+		canBeConsumed = false
+	}
 }
 
 def javafxVersion = '27.0.1'
 def javafxPlatform = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows') ? 'win' : 'linux'
 
 dependencies {
+	mods project(path: ':mod', configuration: 'runtimeElements')
+	mods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
 	implementation project(':core')
 	implementation 'com.google.code.gson:gson:2.13.1'
 	['base', 'graphics', 'controls'].each {
@@ -51,6 +73,11 @@ def programs = tasks.register('programs', Sync) {
 	from(configurations.runtimeClasspath) {
 		exclude 'javafx-*'
 	}
+	from(configurations.mods) {
+		into 'mods'
+		// Otherwise jpackage would run them as a part of the app.
+		rename '(.+)', '$1.mod'
+	}
 	into layout.buildDirectory.dir('programs')
 }
 
@@ -74,14 +101,17 @@ tasks.register('installer', Exec) {
 			'--input', layout.buildDirectory.dir('programs').get().asFile,
 			'--main-jar', jar.archiveFileName.get(),
 			'--main-class', 'dev.blizzard.app.Main',
-			'--add-launcher', "Blizzard Sync=${file('packaging/sync.properties')}",
 			'--module-path', modules.asPath,
-			'--add-modules', 'javafx.controls',
+			'--add-modules', 'javafx.controls,java.desktop',
 			'--jlink-options', '--strip-debug --no-man-pages --no-header-files --generate-cds-archive',
 			'--java-options', '--enable-native-access=javafx.graphics',
+			'--java-options', '-Dblizzard.mods=$APPDIR/mods',
+			// It is always open.
+			'--java-options', '-XX:+UseSerialGC -Xmx256m',
 			'--dest', output
 	if (windows) {
 		args '--icon', file('packaging/blizzard.ico'),
+				'--resource-dir', file('packaging/windows'),
 				'--win-per-user-install', '--win-menu',
 				// The same for every version, so that a newer one replaces the older one.
 				'--win-upgrade-uuid', '3b0c7a52-5f0e-4d0c-9a43-6d1a5cf0e8b1'

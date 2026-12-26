@@ -50,6 +50,7 @@
 .switch:focus-visible > .box { -fx-border-color: white; }
 
 .sidebar { -fx-background-color: #0c1014; -fx-padding: 14 0 14 0; -fx-min-width: 150; }
+.start { -fx-padding: 0 16 0 14; -fx-font-size: 12px; -fx-text-fill: dim; }
 .sidebar .title { -fx-padding: 0 16 14 16; }
 .toggle-button { -fx-background-color: transparent; -fx-background-radius: 0; -fx-text-fill: white;
     -fx-alignment: center-left; -fx-border-color: transparent; -fx-border-width: 1; }

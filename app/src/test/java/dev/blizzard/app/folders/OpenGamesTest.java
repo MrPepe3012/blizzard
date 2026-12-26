@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class OpenGamesTest {
+public class OpenGamesTest {
     /** Like Minecraft, which runs in its folder and keeps its log open. */
     public static final class Game {
         public static void main(String[] args) throws Exception {

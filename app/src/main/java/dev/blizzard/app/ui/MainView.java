@@ -1,13 +1,17 @@
 package dev.blizzard.app.ui;
 
 import dev.blizzard.app.FoldersModel;
+import dev.blizzard.app.background.Autostart;
 import java.util.concurrent.Future;
 import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /** The sections of the app, with a sidebar to choose one. */
@@ -16,22 +20,43 @@ final class MainView extends BorderPane {
     private final OptionsView options;
     private final FoldersModel model;
     private final FileWork files;
+    private final Texts texts;
+    private final VBox sidebar = new VBox();
     private final ToggleGroup sections = new ToggleGroup();
 
     MainView(FoldersView folders, OptionsView options, FoldersModel model, Texts texts, FileWork files) {
         this.model = model;
         this.files = files;
+        this.texts = texts;
         this.folders = folders;
         this.options = options;
         Label title = new Label("Blizzard");
         title.getStyleClass().add("title");
-        VBox sidebar = new VBox(title, section("nav-folders", texts.get("title"), folders),
+        sidebar.getChildren().addAll(title, section("nav-folders", texts.get("title"), folders),
                 section("nav-options", texts.get("options.title"), options));
         sidebar.getStyleClass().add("sidebar");
         setLeft(sidebar);
         sections.getToggles().getFirst().setSelected(true);
         setCenter(folders);
         getStylesheets().add(MainView.class.getResource("blizzard.css").toExternalForm());
+    }
+
+    /** Lets the user choose whether the app starts with Windows. */
+    void addStartOption(Autostart autostart) {
+        CheckBox start = new CheckBox(texts.get("startWithWindows"));
+        start.setId("start");
+        start.getStyleClass().addAll("target", "start");
+        start.setSelected(autostart.isOn());
+        start.setOnAction(event -> {
+            boolean value = start.isSelected();
+            files.run(() -> {
+                autostart.set(value);
+                return null;
+            }, done -> { }, e -> start.setSelected(!value));
+        });
+        Region space = new Region();
+        VBox.setVgrow(space, Priority.ALWAYS);
+        sidebar.getChildren().addAll(space, start);
     }
 
     private ToggleButton section(String id, String name, Node view) {
