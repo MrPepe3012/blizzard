@@ -31,12 +31,13 @@ final class JumpTracker {
             boolean chained = hasJump && groundTicks <= CHAIN_GROUND_TICKS;
             if (!sprinting) {
                 sprint = Sprint.MISSING;
-            } else if (!chained) {
+            } else if (!chained || sprint == Sprint.MISSING) {
+                // MISSING here means that the previous jump had no sprint at all, so it started on the ground.
                 sprint = Sprint.BEFORE;
             } else if (!startedWithoutSprint) {
                 sprint = Sprint.NONE;
             }
-            // Otherwise the previous jump's result is kept: it is the one being judged in this chain.
+            // Otherwise the previous jump's LATE is kept: it is the one being judged in this chain.
             startedWithoutSprint = !sprinting;
             hasJump = true;
             airborne = true;

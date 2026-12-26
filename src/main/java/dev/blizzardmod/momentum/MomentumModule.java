@@ -58,7 +58,10 @@ public final class MomentumModule extends Module {
                     Modules.save();
                 }
             }
-            tick(client.player);
+            // Client ticks go on while the game is paused, but the player does not move.
+            if (!client.isPaused()) {
+                tick(client.player);
+            }
         });
         HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, BlizzardMod.id("momentum"),
                 (graphics, deltaTracker) -> draw(graphics));
