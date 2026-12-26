@@ -1,7 +1,0 @@
-{
-  "required": true,
-  "package": "dev.blizzardmod.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "client": ["HudMixin"],
-  "injectors": { "defaultRequire": 1 }
-}
