@@ -7,6 +7,7 @@
   "icon": "assets/blizzard/icon.png",
   "environment": "client",
   "entrypoints": {
+    "preLaunch": ["dev.blizzard.options.OptionsHub"],
     "client": ["dev.blizzard.Blizzard"],
     "modmenu": ["dev.blizzard.gui.ModMenuIntegration"]
   },
@@ -18,7 +19,8 @@
     "fabric-key-mapping-api-v1": "*",
     "fabric-lifecycle-events-v1": "*",
     "fabric-rendering-v1": "*",
-    "fabric-resource-loader-v1": "*"
+    "fabric-resource-loader-v1": "*",
+    "fabric-screen-api-v1": "*"
   },
   "suggests": { "modmenu": "*" }
 }

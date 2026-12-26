@@ -34,6 +34,14 @@ public final class OptionsMerge {
         return new OptionsFile(values);
     }
 
+    /** Whether an option that both have is different, other than those that are never applied. */
+    static boolean differ(OptionsFile current, OptionsFile state) {
+        return state.values().entrySet().stream()
+                .filter(option -> !INSTANCE_ONLY.contains(option.getKey()))
+                .anyMatch(option -> current.values().containsKey(option.getKey())
+                        && !current.values().get(option.getKey()).equals(option.getValue()));
+    }
+
     /** Adds the keys that only the previous state has: those of mods that are missing in this instance. */
     public static OptionsFile inheritKeys(OptionsFile current, OptionsFile previous) {
         Map<String, String> values = new LinkedHashMap<>(current.values());

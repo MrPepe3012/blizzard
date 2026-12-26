@@ -1,0 +1,177 @@
+package dev.blizzard.hub;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Two instances, A and B, that share a folder. */
+class OptionsSyncTest {
+    private static final int GAME = 5023;
+
+    @TempDir
+    private Path temp;
+    private OptionsSync a;
+    private OptionsSync b;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        write("a", "version:5023\nfov:0.0\nkey_mod.zoom:key.keyboard.c\nresourcePacks:[\"a\"]\n");
+        write("b", "version:5023\nfov:0.0\nresourcePacks:[\"b\"]\n");
+        a = connect("a");
+        b = connect("b");
+    }
+
+    private OptionsSync connect(String instance) throws IOException {
+        return OptionsSync.connect(new HubFolder(temp.resolve("hub")), temp.resolve(instance), GAME);
+    }
+
+    private void write(String instance, String options) throws IOException {
+        Files.writeString(Files.createDirectories(temp.resolve(instance)).resolve("options.txt"), options);
+    }
+
+    private Map<String, String> options(String instance) throws IOException {
+        return OptionsFile.parse(Files.readString(temp.resolve(instance).resolve("options.txt"))).values();
+    }
+
+    private void set(String instance, String name, String value) throws IOException {
+        write(instance, Files.readString(temp.resolve(instance).resolve("options.txt"))
+                .replaceFirst("(?m)^" + name + ":.*$", name + ":" + value));
+    }
+
+    private List<SavedState> automatic() throws IOException {
+        return a.states().stream().filter(SavedState::automatic).toList();
+    }
+
+    @Test
+    void otherInstanceStartsWithTheLatestSave() throws IOException {
+        set("a", "fov", "0.5");
+        SavedState save = a.save("nuevo");
+        assertEquals(save, b.loadOnStart().orElseThrow());
+        assertEquals("0.5", options("b").get("fov"));
+        assertEquals("[\"b\"]", options("b").get("resourcePacks"));
+        assertTrue(connect("b").loadOnStart().isEmpty());
+    }
+
+    @Test
+    void theInstanceThatSavedDoesNotLoadItsOwnSave() throws IOException {
+        a.save("nuevo");
+        assertTrue(connect("a").loadOnStart().isEmpty());
+    }
+
+    @Test
+    void nothingHappensBeforeTheFirstSave() throws IOException {
+        assertTrue(b.loadOnStart().isEmpty());
+        assertEquals("0.0", options("b").get("fov"));
+    }
+
+    @Test
+    void unsavedChangesSurviveWithoutANewSave() throws IOException {
+        a.save("nuevo");
+        b.loadOnStart();
+        set("b", "fov", "0.9");
+        assertTrue(connect("b").loadOnStart().isEmpty());
+        assertEquals("0.9", options("b").get("fov"));
+    }
+
+    @Test
+    void unsavedChangesAreKeptBeforeLoading() throws IOException {
+        a.save("uno");
+        b.loadOnStart();
+        set("b", "fov", "0.9");
+        a.save("dos");
+        int before = automatic().size();
+        b.loadOnStart();
+        assertEquals("0.0", options("b").get("fov"));
+        assertEquals(before + 1, automatic().size());
+        SavedState kept = automatic().get(0);
+        assertEquals("dos", kept.name());
+        b.load(kept);
+        assertEquals("0.9", options("b").get("fov"));
+    }
+
+    @Test
+    void loadingWithoutChangesAddsNoAutomaticState() throws IOException {
+        SavedState one = a.save("uno");
+        set("a", "fov", "0.5");
+        a.save("dos");
+        a.load(one);
+        assertEquals("0.0", options("a").get("fov"));
+        assertTrue(automatic().isEmpty());
+    }
+
+    /** The game only writes the keys that it knows, so those of missing mods disappear from the file. */
+    @Test
+    void keysDroppedByTheGameAreNotUnsavedChanges() throws IOException {
+        a.save("uno");
+        b.loadOnStart();
+        write("b", "version:5023\nfov:0.0\nresourcePacks:[\"otro\"]\n");
+        a.save("dos");
+        int before = automatic().size();
+        assertTrue(b.loadOnStart().isPresent());
+        assertEquals(before, automatic().size());
+    }
+
+    @Test
+    void unsavedChangesAreKeptWhenTheLastStateIsGone() throws IOException {
+        SavedState one = a.save("uno");
+        a.save("dos");
+        a.load(one);
+        Files.delete(temp.resolve("hub/options/" + one.id() + ".json"));
+        a.load(a.states().get(0));
+        assertEquals(1, automatic().size());
+    }
+
+    @Test
+    void loadingAnOldStateSticks() throws IOException {
+        SavedState one = a.save("uno");
+        set("a", "fov", "0.5");
+        a.save("dos");
+        b.load(one);
+        assertTrue(connect("b").loadOnStart().isEmpty());
+        assertEquals("0.0", options("b").get("fov"));
+
+        set("a", "fov", "1.0");
+        a.save("tres");
+        assertTrue(connect("b").loadOnStart().isPresent());
+        assertEquals("1.0", options("b").get("fov"));
+    }
+
+    @Test
+    void saveKeepsKeysOfModsMissingHere() throws IOException {
+        a.save("con el mod");
+        b.save("sin el mod");
+        set("a", "key_mod.zoom", "key.keyboard.z");
+        a.loadOnStart();
+        assertEquals("key.keyboard.c", options("a").get("key_mod.zoom"));
+    }
+
+    @Test
+    void freshInstanceWithoutOptionsGetsTheSave() throws IOException {
+        a.save("nuevo");
+        Files.createDirectories(temp.resolve("c"));
+        connect("c").loadOnStart();
+        assertEquals(Map.of("version", "5023", "fov", "0.0", "key_mod.zoom", "key.keyboard.c"), options("c"));
+        assertTrue(automatic().isEmpty());
+    }
+
+    @Test
+    void disabledInstanceDoesNotLoadOnStart() throws IOException {
+        assertTrue(b.loadsOnStart());
+        b.setLoadsOnStart(false);
+        set("a", "fov", "0.5");
+        a.save("nuevo");
+        OptionsSync again = connect("b");
+        assertFalse(again.loadsOnStart());
+        assertTrue(again.loadOnStart().isEmpty());
+        assertEquals("0.0", options("b").get("fov"));
+    }
+}

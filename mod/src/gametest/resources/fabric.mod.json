@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "blizzard-gametest",
+  "version": "1.0.0",
+  "name": "Blizzard tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.blizzard.test.OptionsStatesTest"]
+  },
+  "depends": { "blizzard": "*" }
+}

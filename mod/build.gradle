@@ -44,3 +44,20 @@ processResources {
 		expand 'version': project.version
 	}
 }
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'blizzard-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+// The tests must not touch the folder of whoever runs them.
+def testHub = layout.buildDirectory.dir('gametest-hub').get().asFile
+
+loom.runs.named('clientGameTest') {
+	environmentVariable 'BLIZZARD_HOME', System.getenv('BLIZZARD_HOME') ?: testHub.absolutePath
+}

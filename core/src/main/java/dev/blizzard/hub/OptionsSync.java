@@ -1,0 +1,111 @@
+package dev.blizzard.hub;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+/** Saves and loads the options of one instance. It works on its options.txt, whether or not the game is open. */
+public final class OptionsSync {
+    private final HubFolder folder;
+    private final StateStore states;
+    private final Instances instances;
+    private final Path file;
+    private final InstanceRecord record;
+
+    private OptionsSync(HubFolder folder, Instances instances, Path file, InstanceRecord record) {
+        this.folder = folder;
+        this.states = new StateStore(folder);
+        this.instances = instances;
+        this.file = file;
+        this.record = record;
+    }
+
+    public static OptionsSync connect(HubFolder folder, Path gameDir, int gameVersion) throws IOException {
+        Instances instances = new Instances(folder);
+        return new OptionsSync(folder, instances, gameDir.resolve("options.txt"),
+                instances.connect(gameDir, gameVersion));
+    }
+
+    public String instanceName() {
+        return record.name;
+    }
+
+    /** Every state, latest first. An automatic one is named after the state that was loaded over it. */
+    public List<SavedState> states() throws IOException {
+        return states.list();
+    }
+
+    public boolean loadsOnStart() {
+        return record.loadOnStart;
+    }
+
+    public void setLoadsOnStart(boolean value) throws IOException {
+        record.loadOnStart = value;
+        instances.save(record);
+    }
+
+    /** Loads the latest save if this instance has not had it yet. To be called before the game reads its options. */
+    public Optional<SavedState> loadOnStart() throws IOException {
+        if (!record.loadOnStart) {
+            return Optional.empty();
+        }
+        Optional<SavedState> latest = states.latestSave().filter(state -> state.order() > record.lastOrder);
+        if (latest.isPresent()) {
+            load(latest.get());
+        }
+        return latest;
+    }
+
+    public SavedState save(String name) throws IOException {
+        if (!Files.exists(file)) {
+            throw new NoSuchFileException(file.toString());
+        }
+        return folder.locked(() -> {
+            OptionsFile options = current();
+            Optional<SavedState> previous = states.latestSave();
+            if (previous.isPresent()) {
+                options = OptionsMerge.inheritKeys(options, states.read(previous.get()));
+            }
+            SavedState state = states.save(name, record, options, false);
+            remember(state, state.order());
+            return state;
+        });
+    }
+
+    /** Applies a state to options.txt, and keeps the options that had not been saved in an automatic state. */
+    public void load(SavedState state) throws IOException {
+        folder.locked(() -> {
+            OptionsFile current = current();
+            OptionsFile merged = OptionsMerge.apply(current, states.read(state), record.gameVersion);
+            // Also skips saves that are later than an older state chosen by the player.
+            long order = Math.max(state.order(), states.latestSave().map(SavedState::order).orElse(0L));
+            if (hasUnsavedChanges(current)) {
+                states.save(state.name(), record, current, true);
+            }
+            HubFolder.write(file, merged.format());
+            remember(state, order);
+            return null;
+        });
+    }
+
+    private boolean hasUnsavedChanges(OptionsFile current) throws IOException {
+        if (current.values().isEmpty()) {
+            return false;
+        }
+        Optional<SavedState> last = record.lastState == null ? Optional.empty() : states.find(record.lastState);
+        return last.isEmpty() || OptionsMerge.differ(current, states.read(last.get()));
+    }
+
+    private OptionsFile current() throws IOException {
+        return OptionsFile.parse(Files.exists(file) ? Files.readString(file) : "");
+    }
+
+    private void remember(SavedState state, long order) throws IOException {
+        record.lastState = state.id();
+        record.lastOrder = Math.max(record.lastOrder, order);
+        instances.save(record);
+    }
+}
