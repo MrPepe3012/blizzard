@@ -3,6 +3,7 @@ package dev.blizzard.test;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.SavedState;
+import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.StateStore;
 import dev.blizzard.options.OptionsHub;
 import java.io.IOException;
@@ -41,6 +42,7 @@ public class PendingLoadsTest implements FabricClientGameTest {
             waitsForAKey();
             waitsForResourcePacks();
             ignoresDamagedStates();
+            collectsScreenshots();
             try (TestSingleplayerContext world = context.worldBuilder().create()) {
                 request(jumpSpace);
                 client.check("a world takes it", waitFor("key.keyboard.space", 70));
@@ -130,6 +132,28 @@ public class PendingLoadsTest implements FabricClientGameTest {
         }
         client.check("it waits while the packs are reloaded", !early);
         client.check("and takes it later", waitFor("key.keyboard.space", 70));
+    }
+
+    /** Those that the player takes, and not those of this test, which have other names. */
+    private static long taken() throws IOException {
+        return new Screenshots(OptionsStatesTest.folder()).list().stream()
+                .filter(shot -> shot.file().getFileName().toString().startsWith("20")).count();
+    }
+
+    private void collectsScreenshots() throws IOException {
+        client.press(InputConstants.KEY_F2);
+        long end = System.nanoTime() + 2 * WAIT_NS;
+        while (System.nanoTime() < end && taken() == 0) {
+            client.context.waitTicks(1);
+        }
+        client.check("a screenshot is collected", taken() == 1);
+        OptionsHub.sync().orElseThrow().setLoadsOnStart(false);
+        client.press(InputConstants.KEY_F2);
+        waitInVain();
+        client.check("but not if the instance is off", taken() == 1);
+        OptionsHub.sync().orElseThrow().setLoadsOnStart(true);
+        waitInVain();
+        client.check("until it is on again", taken() == 2);
     }
 
     private void ignoresDamagedStates() throws IOException {

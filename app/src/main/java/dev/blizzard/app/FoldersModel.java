@@ -10,6 +10,7 @@ import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.SavedState;
+import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -89,12 +90,15 @@ public final class FoldersModel {
     private final Predicate<Path> isOpen;
     private final GameFolder reader = new GameFolder();
     private final Map<String, String> errors = new HashMap<>();
+    private final Screenshots screenshots;
+    private final Map<String, String> screenshotErrors = new HashMap<>();
 
     /** {@code isOpen} tells whether the game of a folder is open. */
     public FoldersModel(HubFolder hub, ModInstaller installer, Predicate<Path> isOpen) {
         this.hub = hub;
         this.instances = new Instances(hub);
         this.states = new StateStore(hub);
+        this.screenshots = new Screenshots(hub);
         this.installer = installer;
         this.isOpen = isOpen;
     }
@@ -113,7 +117,7 @@ public final class FoldersModel {
         boolean on = record.loadOnStart;
         List<GameVersion> versions = reader.versions(gameDir);
         Folder folder = new Folder(record.id, gameDir, record.name, versions.stream().findFirst());
-        String error = errors.getOrDefault(record.id, "");
+        String error = errors.getOrDefault(record.id, screenshotErrors.getOrDefault(record.id, ""));
         if (!Files.isDirectory(gameDir)) {
             return new Row(folder, on, Status.MISSING, "", false, ModState.UNKNOWN, false, error);
         }
@@ -240,6 +244,7 @@ public final class FoldersModel {
         }
         instances.remove(record(folder));
         errors.remove(folder.id());
+        screenshotErrors.remove(folder.id());
         return true;
     }
 
@@ -273,10 +278,35 @@ public final class FoldersModel {
                 }
                 errors.remove(record.id);
             } catch (IOException | RuntimeException e) {
-                String type = e.getClass().getSimpleName();
-                errors.put(record.id, e.getMessage() == null ? type : e.getMessage() + " (" + type + ")");
+                errors.put(record.id, describe(e));
             }
         }
+    }
+
+    /**
+     * Brings the new screenshots of the synchronized folders.
+     *
+     * @return whether there are more
+     */
+    public boolean collectScreenshots() throws IOException {
+        boolean more = false;
+        for (InstanceRecord record : instances.list()) {
+            if (!record.loadOnStart) {
+                continue;
+            }
+            try {
+                more |= screenshots.collect(record);
+                screenshotErrors.remove(record.id);
+            } catch (IOException | RuntimeException e) {
+                screenshotErrors.put(record.id, describe(e));
+            }
+        }
+        return more;
+    }
+
+    private static String describe(Exception e) {
+        String type = e.getClass().getSimpleName();
+        return e.getMessage() == null ? type : e.getMessage() + " (" + type + ")";
     }
 
     /** Someone may have deleted the ID in the folder, and the mod may have given it another one since. */

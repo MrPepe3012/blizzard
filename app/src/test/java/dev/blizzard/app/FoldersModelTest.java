@@ -11,6 +11,7 @@ import dev.blizzard.app.FoldersModel.Status;
 import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -348,6 +349,65 @@ class FoldersModelTest {
         try (var files = Files.list(folder.resolve("mods"))) {
             return files.map(file -> file.getFileName().toString()).sorted().toList();
         }
+    }
+
+    private static void takeScreenshot(Path folder, String name) throws IOException {
+        Files.createDirectories(folder.resolve("screenshots"));
+        Files.write(folder.resolve("screenshots").resolve(name), TestImages.png(4, 4));
+    }
+
+    private List<String> screenshots() throws IOException {
+        return new Screenshots(hub).list().stream().map(shot -> shot.instanceName() + "/" + shot.file().getFileName())
+                .sorted().toList();
+    }
+
+    @Test
+    void collectsScreenshotsWithTheGameOpen() throws IOException {
+        Path one = fabric("PvP");
+        Path other = old("Survival");
+        model.add(one);
+        model.add(other);
+        open.addAll(List.of(one, other));
+        takeScreenshot(one, "a.png");
+        takeScreenshot(other, "a.png");
+        assertFalse(model.collectScreenshots());
+        assertEquals(List.of("PvP/a.png", "Survival/a.png"), screenshots());
+        for (int i = 0; i < 60; i++) {
+            takeScreenshot(one, i + ".png");
+        }
+        assertTrue(model.collectScreenshots());
+        assertFalse(model.collectScreenshots());
+        assertEquals(62, screenshots().size());
+    }
+
+    @Test
+    void doesNotCollectFromAFolderThatIsOff() throws IOException {
+        Path folder = old("PvP");
+        model.add(folder);
+        model.setSynchronized(row("PvP").folder(), false);
+        takeScreenshot(folder, "a.png");
+        model.collectScreenshots();
+        assertEquals(List.of(), screenshots());
+        model.setSynchronized(row("PvP").folder(), true);
+        model.collectScreenshots();
+        assertEquals(List.of("PvP/a.png"), screenshots());
+    }
+
+    @Test
+    void aFailureWithScreenshotsDoesNotStopTheOptions() throws IOException {
+        Path folder = old("PvP");
+        model.add(folder);
+        save("Mis controles", "0.5");
+        takeScreenshot(folder, "a.png");
+        Path inTheWay = Files.writeString(hub.root().resolve("screenshots"), "x");
+        model.collectScreenshots();
+        model.synchronize();
+        assertTrue(options(folder).contains("fov:0.5"));
+        assertFalse(row("PvP").error().isEmpty());
+        Files.delete(inTheWay);
+        model.collectScreenshots();
+        assertEquals("", row("PvP").error());
+        assertEquals(List.of("PvP/a.png"), screenshots());
     }
 
     @Test
