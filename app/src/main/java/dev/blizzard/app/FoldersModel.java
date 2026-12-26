@@ -149,8 +149,12 @@ public final class FoldersModel {
         } catch (IOException e) {
             return ModState.UNKNOWN;
         }
-        return switch (installer.support(versions)) {
-            case READY -> on && installer.isNew(gameDir) ? ModState.WAITING : ModState.REMOVED;
+        Support support = installer.support(versions);
+        if (on && canInstall(gameDir, support)) {
+            return ModState.WAITING;
+        }
+        return switch (support) {
+            case READY -> ModState.REMOVED;
             case OLD_LOADER -> ModState.OLD_LOADER;
             case SHARED -> ModState.SHARED;
             case OTHER -> ModState.OTHER;
@@ -219,7 +223,7 @@ public final class FoldersModel {
 
     /** Installs the mod although other versions use the same folder. */
     public void install(Folder folder) throws IOException {
-        installer.install(folder.gameDir());
+        installer.install(folder.gameDir(), true);
     }
 
     public void decline(Folder folder) throws IOException {
@@ -296,20 +300,25 @@ public final class FoldersModel {
         return false;
     }
 
+    private boolean canInstall(Path gameDir, Support support) {
+        return installer.isNew(gameDir)
+                && (support == Support.READY || support == Support.SHARED && installer.isAccepted(gameDir));
+    }
+
     private void synchronize(InstanceRecord record, Path gameDir, Optional<SavedState> save) throws IOException {
         List<GameVersion> versions = reader.versions(gameDir);
         Support support = installer.support(versions);
-        if (installer.installed(gameDir).isPresent()) {
-            boolean remove = installer.prevents(versions);
-            boolean update = installer.isOutdated(gameDir) && support != Support.OLD_LOADER;
-            if ((remove || update) && !isOpen.test(gameDir)) {
-                if (remove) {
-                    installer.uninstall(gameDir);
-                } else {
-                    installer.install(gameDir);
-                }
+        if (installer.isInTheWay(gameDir, versions)) {
+            if (!isOpen.test(gameDir)) {
+                installer.withdraw(gameDir, versions);
             }
-        } else if (record.loadOnStart && support == Support.READY && installer.isNew(gameDir)) {
+        } else if (installer.installed(gameDir).isPresent()) {
+            boolean update = installer.isOutdated(gameDir) || installer.isUnfinished(gameDir);
+            if (update && support != Support.OLD_LOADER && !isOpen.test(gameDir)) {
+                // If it is shared, either the user has accepted it or the mod was already theirs.
+                installer.install(gameDir, support == Support.SHARED);
+            }
+        } else if (record.loadOnStart && canInstall(gameDir, support)) {
             installer.install(gameDir);
         }
         OptionsSync sync = OptionsSync.peek(hub, gameDir).orElseThrow();

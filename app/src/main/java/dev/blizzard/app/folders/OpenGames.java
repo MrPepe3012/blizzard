@@ -20,7 +20,8 @@ public final class OpenGames implements Predicate<Path> {
     }
 
     public boolean isOpen(Path gameDir) {
-        return Files.isDirectory(gameDir) && (WINDOWS ? isLogOpen(gameDir.resolve("logs/latest.log")) : isFolderOfAProcess(gameDir));
+        return Files.isDirectory(gameDir)
+                && (WINDOWS ? isLogOpen(gameDir.resolve("logs/latest.log")) : isFolderOfAProcess(gameDir));
     }
 
     /** The game writes its log all the time, and Windows says so to whoever wants to be the only one that can. */

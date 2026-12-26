@@ -61,6 +61,9 @@ class ModInstallerTest {
         assertEquals(Support.OLD_LOADER, installer.support(List.of(new GameVersion("26.3", "Fabric", "0.19.2"))));
         assertEquals(Support.READY, installer.support(List.of(new GameVersion("26.3", "Fabric", "0.19.10"))));
         assertEquals(Support.READY, installer.support(List.of(new GameVersion("26.3", "Fabric", ""))));
+        // Updating it leaves the old one there, but its profile uses the new one.
+        assertEquals(Support.READY, installer.support(List.of(new GameVersion("26.3", "Fabric", "0.19.0"),
+                fabric("26.3"))));
     }
 
     @Test
@@ -92,6 +95,15 @@ class ModInstallerTest {
         Files.writeString(game.resolve("mods/roto.jar"), "x");
         installer.uninstall(game);
         assertEquals(List.of("fabric-api-0.161.0+26.3.jar", "roto.jar", "sodium.jar"), mods());
+    }
+
+    @Test
+    void replacesItsFabricApiIfItWasTurnedOff() throws IOException {
+        mod("fabric-api-0.161.0+26.3.jar.disabled", "fabric-api", "0.161.0+26.3");
+        mod("fabric-api-0.100.0+1.21.jar.disabled", "fabric-api", "0.100.0+1.21");
+        installer.install(game);
+        assertEquals(List.of("Blizzard-1.7.0+26.3.jar", "fabric-api-0.100.0+1.21.jar.disabled",
+                "fabric-api-0.161.0+26.3.jar"), mods());
     }
 
     @Test

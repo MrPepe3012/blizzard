@@ -30,6 +30,10 @@ Pulse **Agregar carpeta…** o arrastre las carpetas a la ventana. Blizzard guar
 - **El interruptor** deja de enviarle opciones sin quitarla de la lista.
 - **Quitar** retira el mod. Las opciones, los mundos y los demás mods no se tocan.
 
+Si más adelante cambia la versión de una carpeta, Blizzard retira lo que impediría abrirla y lo vuelve a poner cuando se pueda. Hágalo con Blizzard abierto, junto al reloj. En los launchers que no indican la versión en la carpeta, Blizzard la sabe después de abrir el juego una vez: si el primer intento falla por el mod, espere unos segundos y ábralo otra vez.
+
+Si copia una instancia que ya tiene el mod, agregue también la copia para que Blizzard la mantenga al día.
+
 Si borra el mod de una carpeta, Blizzard no lo vuelve a instalar hasta que apague y encienda su interruptor.
 
 Las versiones anteriores a 1.13 usan otro formato. Entre ellas y las modernas solo se comparten el ratón, el sonido y el vídeo básico, no las teclas.

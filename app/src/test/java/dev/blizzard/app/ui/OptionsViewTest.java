@@ -164,6 +164,21 @@ class OptionsViewTest extends ViewTest {
         assertTrue(OptionsSync.peek(hub, off).orElseThrow().next().isEmpty());
     }
 
+    /** Otherwise there would be two with the same name. */
+    @Test
+    void anAutomaticStateKeepsTheNameThatIsShown() throws Exception {
+        states();
+        OptionsSync sync = OptionsSync.connect(hub, pvp, 5023);
+        Files.writeString(pvp.resolve("options.txt"), "version:5023\nfov:0.77\n");
+        sync.load(latest().orElseThrow());
+        show("es");
+        SavedState automatic = new StateStore(hub).list().stream().filter(SavedState::automatic).findFirst()
+                .orElseThrow();
+        new OptionsModel(hub, folders).useEverywhere(automatic, "Antes de cargar «Mis controles»");
+        update();
+        assertEquals("● Antes de cargar «Mis controles»", names().getFirst());
+    }
+
     @Test
     void showsNewSavesWithoutChangingTheSelection() throws Exception {
         states();

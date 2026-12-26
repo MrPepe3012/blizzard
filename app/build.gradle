@@ -128,6 +128,7 @@ tasks.register('installerTest', Test) {
 	dependsOn 'installer'
 	outputs.upToDateWhen { false }
 	testLogging.showStandardStreams = true
+	testLogging.exceptionFormat = 'full'
 	systemProperty 'blizzard.installer', installerFolder.get().asFile.absolutePath
 	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
 }

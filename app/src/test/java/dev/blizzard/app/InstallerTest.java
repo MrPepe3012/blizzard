@@ -12,6 +12,7 @@ import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Toolkit;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,8 +47,9 @@ class InstallerTest {
     }
 
     private static String powershell(String command) throws Exception {
-        return new String(new ProcessBuilder("powershell", "-NoProfile", "-Command", command).start()
-                .getInputStream().readAllBytes()).strip();
+        return new String(new ProcessBuilder("powershell", "-NoProfile", "-Command",
+                "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + command).start()
+                .getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
     }
 
     private static String title() throws Exception {
@@ -115,7 +117,11 @@ class InstallerTest {
             await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.7.0+26.3.jar")));
             assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
             await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
-            await("it starts with Windows", () -> autostart().equals("\"" + program + "\" --background"));
+            await("it starts with Windows", () -> !autostart().isEmpty());
+            String command = autostart();
+            System.out.println(command);
+            assertTrue(command.matches("\".*\" --background"), command);
+            assertTrue(Files.isSameFile(program, Path.of(command.substring(1, command.lastIndexOf('"')))), command);
             assertEquals("", title());
             Thread.sleep(12_000);
             assertEquals(OPTIONS, Files.readString(old.resolve("options.txt")));

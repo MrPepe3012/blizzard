@@ -31,12 +31,15 @@ final class FoldersView extends Section implements FolderRow.Actions {
     private final Label problem = label("problem", "error");
     private final Label message = label("message", "on");
     private final VBox rows = new VBox();
+    /** It never changes, and reading it takes time. */
+    private final String requirement;
     private List<Row> shown = List.of();
 
     FoldersView(FoldersModel model, Texts texts, FileWork files) {
         this.model = model;
         this.texts = texts;
         this.files = files;
+        requirement = model.requirement();
         Label help = label("help", "dim");
         help.setText(texts.get("help"));
         empty.setText(texts.get("empty"));
@@ -97,7 +100,7 @@ final class FoldersView extends Section implements FolderRow.Actions {
     private void show(List<Row> folders) {
         showIn(problem, "");
         if (!ids(folders).equals(ids(shown))) {
-            rows.getChildren().setAll(folders.stream().map(row -> new FolderRow(texts, model.requirement(), this))
+            rows.getChildren().setAll(folders.stream().map(row -> new FolderRow(texts, requirement, this))
                     .toList());
         }
         shown = folders;

@@ -255,7 +255,7 @@ final class OptionsView extends Section implements StateDetail.Actions {
 
     @Override
     public void useEverywhere(SavedState state) {
-        run(() -> model.useEverywhere(state),
+        run(() -> model.useEverywhere(state, texts.name(state)),
                 () -> showNotice(texts.get("options.usedEverywhere", texts.name(state)), false));
     }
 }

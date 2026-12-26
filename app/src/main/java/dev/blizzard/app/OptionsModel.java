@@ -61,9 +61,11 @@ public final class OptionsModel {
         states.restore(state.id());
     }
 
-    /** Makes it the latest save, which every synchronized folder loads as soon as it can. */
-    public void useEverywhere(SavedState state) throws IOException {
-        folders.requestEverywhere(states.useEverywhere(state));
+    /** Makes it the latest save, with the name that the user sees, which every synchronized folder loads. */
+    public void useEverywhere(SavedState state, String name) throws IOException {
+        // An automatic one has the name of another one.
+        SavedState named = state.automatic() ? states.rename(state, name) : state;
+        folders.requestEverywhere(states.useEverywhere(named));
     }
 
     /** Saves an edited copy of a state, even if that one no longer exists, and uses it as {@link #useEverywhere}. */

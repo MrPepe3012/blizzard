@@ -18,7 +18,7 @@ Carpetas                                          [Agregar carpeta…]
 
 - **Agregar:** cualquier carpeta de Minecraft, de cualquier launcher, eligiéndola o arrastrándola a la ventana. Si se elige la carpeta que la contiene, también vale. Antes se copia su `options.txt`.
 - **Con Fabric 26.3:** se instalan el mod y, si falta, Fabric API. Los dos vienen dentro de la aplicación. Al actualizar la aplicación, el mod se actualiza en cada carpeta.
-- **Con otra versión o sin Fabric:** el mod no se instala, porque el juego no arrancaría. Blizzard cambia `options.txt` directamente, solo con el juego cerrado y con una copia antes. Si más adelante la carpeta pasa a Fabric 26.3, el mod se instala entonces. Si deja de serlo, el mod se retira.
+- **Con otra versión o sin Fabric:** el mod no se instala, porque el juego no arrancaría. Blizzard cambia `options.txt` directamente, solo con el juego cerrado y con una copia antes. Si más adelante la carpeta pasa a Fabric 26.3, el mod se instala entonces. Si deja de serlo, el mod se retira, junto con la Fabric API que puso Blizzard. También se retiran si la carpeta pasa a tener otras versiones con mods y el usuario no lo ha aceptado, o si su Fabric Loader es demasiado antiguo.
 - **Carpeta compartida por varias versiones de Fabric:** el mod impediría abrir las demás. Se pregunta antes.
 - **SAVE** en cada fila guarda las opciones de esa carpeta, como el botón del mod.
 - **Interruptor:** apagado, la carpeta sigue en la lista y no recibe opciones.

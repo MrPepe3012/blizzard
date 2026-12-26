@@ -44,9 +44,12 @@ public final class ModInstaller {
     private static final String BUNDLED = ".jar.mod";
     private static final String MEMORY = "config/blizzard-mod.json";
     private static final String FILES = "files";
+    private static final String ACCEPTED = "accepted";
+    private static final String UNFINISHED = "unfinished";
 
     /** What a mod says about itself. The ID is empty if it says nothing. */
-    private record Mod(Path file, String id, String version, String minecraft, String fabricLoader) {
+    private record Mod(Path file, String id, String version, String minecraft, String fabricLoader,
+            boolean needsFabricApi) {
     }
 
     private record Read(FileTime time, long size, Mod mod) {
@@ -100,10 +103,11 @@ public final class ModInstaller {
                     StandardCharsets.UTF_8), JsonObject.class);
             JsonObject depends = json.has("depends") ? json.getAsJsonObject("depends") : new JsonObject();
             return new Mod(file, json.get("id").getAsString(), json.get("version").getAsString(),
-                    requirement(depends, "minecraft"), requirement(depends, "fabricloader"));
+                    requirement(depends, "minecraft"), requirement(depends, "fabricloader"),
+                    depends.has(FABRIC_API) || depends.has("fabric"));
         } catch (IOException | RuntimeException e) {
             // Another kind of file, or a mod for another loader.
-            return new Mod(file, "", "", "", "");
+            return new Mod(file, "", "", "", "", false);
         }
     }
 
@@ -119,7 +123,7 @@ public final class ModInstaller {
     }
 
     /** Whether the mod would stop every version that uses a folder from opening. */
-    public boolean prevents(List<GameVersion> versions) {
+    private boolean prevents(List<GameVersion> versions) {
         Optional<Mod> mod = bundled(BLIZZARD);
         return mod.isPresent() && versions.stream().anyMatch(version -> !version.loader().isEmpty())
                 && versions.stream().noneMatch(version -> isFor(version, mod.get())
@@ -145,9 +149,10 @@ public final class ModInstaller {
             return Support.SHARED;
         }
         String api = bundled(FABRIC_API).map(Mod::fabricLoader).orElse("");
-        boolean old = ready.stream().map(GameVersion::loaderVersion).filter(version -> !version.isEmpty())
-                .anyMatch(version -> compare(version, mod.get().fabricLoader()) < 0 || compare(version, api) < 0);
-        return old ? Support.OLD_LOADER : Support.READY;
+        // Updating the loader leaves the old one there, but the game is opened with the new one.
+        boolean recent = ready.stream().map(GameVersion::loaderVersion).anyMatch(version -> version.isEmpty()
+                || compare(version, mod.get().fabricLoader()) >= 0 && compare(version, api) >= 0);
+        return recent ? Support.READY : Support.OLD_LOADER;
     }
 
     /** Compares the numbers of two versions, up to the "+" that says which Minecraft they are for. */
@@ -174,49 +179,98 @@ public final class ModInstaller {
 
     /** False if the mod was installed before, and so the user has removed it, or if the user did not want it. */
     public boolean isNew(Path gameDir) {
-        return !Files.exists(gameDir.resolve(MEMORY));
+        return !Files.exists(gameDir.resolve(MEMORY)) || memory(gameDir).unfinished();
+    }
+
+    /** Whether the mod was being installed or updated when something went wrong. */
+    public boolean isUnfinished(Path gameDir) {
+        return memory(gameDir).unfinished();
+    }
+
+    /** Whether the user wants the mod although other versions that use the folder do not open with it. */
+    public boolean isAccepted(Path gameDir) {
+        return memory(gameDir).accepted();
     }
 
     /** Lets the mod be installed again. */
     public void forget(Path gameDir) throws IOException {
-        Files.deleteIfExists(gameDir.resolve(MEMORY));
+        remember(gameDir, new Memory(memory(gameDir).files(), false, true));
     }
 
     public void decline(Path gameDir) throws IOException {
-        remember(gameDir, List.of());
+        remember(gameDir, new Memory(memory(gameDir).files(), false, false));
     }
 
-    private void remember(Path gameDir, List<String> files) throws IOException {
+    /**
+     * What was done in a folder.
+     *
+     * @param files the ones that were put there, other than those that the user had
+     */
+    private record Memory(List<String> files, boolean accepted, boolean unfinished) {
+    }
+
+    private static void remember(Path gameDir, Memory memory) throws IOException {
         JsonObject json = new JsonObject();
         JsonArray names = new JsonArray();
-        files.forEach(names::add);
+        memory.files().stream().distinct().forEach(names::add);
         json.add(FILES, names);
+        json.addProperty(ACCEPTED, memory.accepted());
+        json.addProperty(UNFINISHED, memory.unfinished());
         HubFolder.write(gameDir.resolve(MEMORY), new Gson().toJson(json));
     }
 
-    /** The files that were put there, other than those that the user had. */
-    private static List<String> remembered(Path gameDir) {
+    private static Memory memory(Path gameDir) {
         try {
+            JsonObject json = new Gson().fromJson(Files.readString(gameDir.resolve(MEMORY)), JsonObject.class);
             List<String> files = new ArrayList<>();
-            new Gson().fromJson(Files.readString(gameDir.resolve(MEMORY)), JsonObject.class).getAsJsonArray(FILES)
-                    .forEach(name -> files.add(name.getAsString()));
-            return files;
+            json.getAsJsonArray(FILES).forEach(name -> files.add(name.getAsString()));
+            return new Memory(files, json.get(ACCEPTED).getAsBoolean(), json.get(UNFINISHED).getAsBoolean());
         } catch (IOException | RuntimeException e) {
-            return List.of();
+            return new Memory(List.of(), false, false);
         }
+    }
+
+    /** The mods with an ID that were put in a folder, rather than by the user. */
+    private List<Path> own(Path gameDir, String id) throws IOException {
+        List<String> files = memory(gameDir).files();
+        return mods(gameDir.resolve("mods"), JAR).stream().filter(mod -> mod.id().equals(id)).map(Mod::file)
+                .filter(file -> files.contains(file.getFileName().toString())).toList();
     }
 
     /** Installs or updates the mod, unless the folder has a newer one. */
     public void install(Path gameDir) throws IOException {
+        install(gameDir, false);
+    }
+
+    /** If the user has accepted it, the mod stays although other versions that use the folder do not open with it. */
+    public void install(Path gameDir, boolean accepted) throws IOException {
         Path folder = Files.createDirectories(gameDir.resolve("mods"));
-        List<String> files = new ArrayList<>(remembered(gameDir));
-        if (mods(folder, JAR).stream().noneMatch(mod -> mod.id().equals(FABRIC_API))) {
-            files.add(copy(bundled(FABRIC_API), folder, List.of()));
+        Mod mod = bundled(BLIZZARD).orElseThrow(ModInstaller::notIncluded);
+        Mod api = bundled(FABRIC_API).orElseThrow(ModInstaller::notIncluded);
+        boolean needsMod = installed(gameDir).isEmpty() || isOutdated(gameDir);
+        boolean needsApi = mods(folder, JAR).stream().noneMatch(other -> other.id().equals(FABRIC_API));
+        Memory before = memory(gameDir);
+        List<String> files = new ArrayList<>(before.files());
+        if (needsMod) {
+            files.add(name(mod));
         }
-        if (installed(gameDir).isEmpty() || isOutdated(gameDir)) {
-            files.add(copy(bundled(BLIZZARD), folder, copies(folder)));
+        if (needsApi) {
+            files.add(name(api));
         }
-        remember(gameDir, files.stream().distinct().toList());
+        // If it does not get to the end, it will be done again.
+        remember(gameDir, new Memory(files, accepted || before.accepted(), true));
+        if (needsApi) {
+            copy(api, folder, mods(folder, DISABLED).stream().filter(other -> other.id().equals(FABRIC_API)
+                    && other.version().equals(api.version())).map(Mod::file).toList());
+        }
+        if (needsMod) {
+            copy(mod, folder, copies(folder));
+        }
+        remember(gameDir, new Memory(files, accepted || before.accepted(), false));
+    }
+
+    private static IOException notIncluded() {
+        return new IOException("This copy of Blizzard does not include the mod");
     }
 
     private List<Path> copies(Path folder) throws IOException {
@@ -225,22 +279,50 @@ public final class ModInstaller {
         return mods.stream().filter(mod -> mod.id().equals(BLIZZARD)).map(Mod::file).toList();
     }
 
+    /** The name that a mod of the app has in a folder. */
+    private static String name(Mod bundled) {
+        String name = bundled.file().getFileName().toString();
+        return name.substring(0, name.length() - BUNDLED.length()) + JAR;
+    }
+
     /** The old ones go first: with two, the game would not know which one to use, or would not open. */
-    private static String copy(Optional<Mod> bundled, Path folder, List<Path> replaced) throws IOException {
-        Path mod = bundled.orElseThrow(() -> new IOException("This copy of Blizzard does not include the mod")).file();
-        String name = mod.getFileName().toString();
-        name = name.substring(0, name.length() - BUNDLED.length()) + JAR;
-        Path temp = folder.resolve(name + ".tmp");
+    private static void copy(Mod bundled, Path folder, List<Path> replaced) throws IOException {
+        Path temp = folder.resolve(name(bundled) + ".tmp");
         try {
-            Files.copy(mod, temp, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(bundled.file(), temp, StandardCopyOption.REPLACE_EXISTING);
             for (Path old : replaced) {
                 Files.deleteIfExists(old);
             }
-            Files.move(temp, folder.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp, folder.resolve(name(bundled)), StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
         }
-        return name;
+    }
+
+    /** Whether something that was put in a folder stops a game that uses it from opening. */
+    public boolean isInTheWay(Path gameDir, List<GameVersion> versions) throws IOException {
+        boolean own = !own(gameDir, BLIZZARD).isEmpty() || !own(gameDir, FABRIC_API).isEmpty();
+        if (prevents(versions)) {
+            return own || installed(gameDir).isPresent();
+        }
+        Support support = support(versions);
+        return own && (support == Support.OLD_LOADER || support == Support.SHARED && !isAccepted(gameDir));
+    }
+
+    /** Removes what is in the way. It comes back when it can, unless the user had already removed the mod. */
+    public void withdraw(Path gameDir, List<GameVersion> versions) throws IOException {
+        boolean removedByUser = installed(gameDir).isEmpty() && !isNew(gameDir);
+        Path folder = gameDir.resolve("mods");
+        for (Path copy : copies(folder)) {
+            Files.deleteIfExists(copy);
+        }
+        // Where the version that it is for is still used, other mods may need it.
+        if (support(versions) != Support.SHARED || mods(folder, JAR).stream().noneMatch(Mod::needsFabricApi)) {
+            for (Path file : own(gameDir, FABRIC_API)) {
+                Files.deleteIfExists(file);
+            }
+        }
+        remember(gameDir, new Memory(memory(gameDir).files(), false, !removedByUser));
     }
 
     /** Removes the mod, and Fabric API if it was put there for it and no other mod is left. */
@@ -249,12 +331,12 @@ public final class ModInstaller {
         for (Path copy : copies(folder)) {
             Files.deleteIfExists(copy);
         }
-        List<Mod> left = mods(folder, JAR);
-        if (left.size() == 1 && left.getFirst().id().equals(FABRIC_API)
-                && remembered(gameDir).contains(left.getFirst().file().getFileName().toString())
-                && mods(folder, DISABLED).isEmpty()) {
-            Files.deleteIfExists(left.getFirst().file());
+        List<Path> api = own(gameDir, FABRIC_API);
+        if (api.size() == mods(folder, JAR).size() && mods(folder, DISABLED).isEmpty()) {
+            for (Path file : api) {
+                Files.deleteIfExists(file);
+            }
         }
-        forget(gameDir);
+        Files.deleteIfExists(gameDir.resolve(MEMORY));
     }
 }

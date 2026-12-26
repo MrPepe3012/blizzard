@@ -49,12 +49,17 @@ public final class SingleWindow implements AutoCloseable {
             while (true) {
                 WatchKey key = watch.take();
                 key.pollEvents();
-                if (Files.deleteIfExists(folder.resolve(REQUEST))) {
+                try {
+                    if (Files.deleteIfExists(folder.resolve(REQUEST))) {
+                        show.run();
+                    }
+                } catch (IOException e) {
+                    // Another program has it open. Windows says so, but it is a request anyway.
                     show.run();
                 }
                 key.reset();
             }
-        } catch (InterruptedException | ClosedWatchServiceException | IOException e) {
+        } catch (InterruptedException | ClosedWatchServiceException e) {
             // The window can still be opened from its icon.
         }
     }

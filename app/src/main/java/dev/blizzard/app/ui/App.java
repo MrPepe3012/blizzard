@@ -156,12 +156,14 @@ public final class App extends Application {
 
     /** Asks first if there are changes that are not saved. */
     private void quit() {
-        view.leave(App::exit);
+        view.leave(this::exit);
         show();
     }
 
     /** What is being written is finished first. */
-    private static void exit() {
+    private void exit() {
+        stage.hide();
+        files.close();
         System.exit(0);
     }
 }

@@ -232,6 +232,124 @@ class FoldersModelTest {
         assertTrue(hasMod(folder));
     }
 
+    private static void version(Path folder, String minecraft, String loader) throws IOException {
+        Path file = folder.resolve("versions/f" + loader + "-" + minecraft + "/f" + loader + "-" + minecraft + ".json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"inheritsFrom\":\"" + minecraft
+                + "\",\"libraries\":[{\"name\":\"net.fabricmc:fabric-loader:" + loader + "\"}]}");
+    }
+
+    @Test
+    void aVersionThatIsAddedLaterStillOpens() throws IOException {
+        Path folder = Files.createDirectories(temp.resolve("Roaming/.minecraft"));
+        version(folder, "26.3", "0.19.5");
+        assertEquals(Added.DONE, model.add(folder));
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        version(folder, "1.21.1", "0.19.5");
+        open.add(folder);
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        open.clear();
+        model.synchronize();
+        assertEquals(List.of(), mods(folder));
+        assertEquals(ModState.SHARED, row("Minecraft").mod());
+        // Until the user says that they want it.
+        assertEquals(Added.ASK, model.setSynchronized(row("Minecraft").folder(), true));
+        model.install(row("Minecraft").folder());
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    /** They already knew what they were doing. */
+    @Test
+    void keepsTheModThatTheUserPutInASharedFolder() throws IOException {
+        Path folder = Files.createDirectories(temp.resolve("Roaming/.minecraft"));
+        version(folder, "26.3", "0.19.5");
+        version(folder, "1.21.1", "0.19.5");
+        TestMods.jar(folder.resolve("mods/viejo.jar"), "blizzard", "1.6.0+26.3", "~26.3", ">=0.18.4");
+        assertEquals(Added.DONE, model.add(folder));
+        model.synchronize();
+        assertTrue(hasMod(folder));
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    /** Fabric API is also for one version only. */
+    @Test
+    void nothingStaysThatWouldStopAnotherVersion() throws IOException {
+        Path folder = fabric("Cambia");
+        model.add(folder);
+        model.synchronize();
+        TestMods.jar(folder.resolve("mods/sodium.jar"), "sodium", "1", "*", "*");
+        open(folder, "1.21.1 with Fabric Loader 0.19.5");
+        model.synchronize();
+        assertEquals(List.of("sodium.jar"), mods(folder));
+        // Also if the user had deleted the mod, which then does not come back.
+        open(folder, "26.3 with Fabric Loader 0.19.5");
+        model.synchronize();
+        Files.delete(folder.resolve(JAR));
+        open(folder, "1.21.1 with Fabric Loader 0.19.5");
+        model.synchronize();
+        assertEquals(List.of("sodium.jar"), mods(folder));
+        open(folder, "26.3 with Fabric Loader 0.19.5");
+        model.synchronize();
+        assertFalse(hasMod(folder));
+    }
+
+    @Test
+    void anOlderLoaderStillOpens() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        model.synchronize();
+        open(folder, "26.3 with Fabric Loader 0.18.0");
+        model.synchronize();
+        assertEquals(List.of(), mods(folder));
+        assertEquals(ModState.OLD_LOADER, row("PvP").mod());
+        open(folder, "26.3 with Fabric Loader 0.19.5");
+        model.synchronize();
+        assertTrue(hasMod(folder));
+    }
+
+    @Test
+    void finishesAnUpdateThatFailed() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        model.synchronize();
+        Files.delete(folder.resolve(JAR));
+        TestMods.jar(folder.resolve("mods/viejo.jar"), "blizzard", "1.6.0+26.3", "~26.3", ">=0.18.4");
+        // Something is in the way.
+        Files.createDirectories(folder.resolve(JAR).resolve("x"));
+        model.synchronize();
+        assertFalse(row("PvP").error().isEmpty());
+        Files.delete(folder.resolve(JAR).resolve("x"));
+        Files.delete(folder.resolve(JAR));
+        model.synchronize();
+        assertTrue(Files.isRegularFile(folder.resolve(JAR)));
+        assertFalse(Files.exists(folder.resolve("mods/viejo.jar")));
+        assertEquals("", row("PvP").error());
+    }
+
+    /** Otherwise nothing would know who put Fabric API there. */
+    @Test
+    void remembersWhatItPutAfterTurningItOffAndOn() throws IOException {
+        Path folder = fabric("PvP");
+        model.add(folder);
+        model.synchronize();
+        Files.delete(folder.resolve(JAR));
+        model.setSynchronized(row("PvP").folder(), false);
+        model.setSynchronized(row("PvP").folder(), true);
+        model.synchronize();
+        assertTrue(model.remove(row("PvP").folder()));
+        assertEquals(List.of(), mods(folder));
+    }
+
+    private static List<String> mods(Path folder) throws IOException {
+        try (var files = Files.list(folder.resolve("mods"))) {
+            return files.map(file -> file.getFileName().toString()).sorted().toList();
+        }
+    }
+
     @Test
     void removingAFolderLeavesItAsItWas() throws IOException {
         Path folder = fabric("PvP");

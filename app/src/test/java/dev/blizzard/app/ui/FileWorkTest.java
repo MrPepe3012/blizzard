@@ -20,4 +20,17 @@ class FileWorkTest extends ViewTest {
         }, done -> { }, shown::set).get(10, TimeUnit.SECONDS);
         assertEquals("java.lang.NoClassDefFoundError: x", shown.get().getMessage());
     }
+
+    @Test
+    void finishesWhatItIsDoingBeforeClosing() {
+        FileWork files = new FileWork();
+        AtomicReference<String> written = new AtomicReference<>("");
+        files.run(() -> {
+            Thread.sleep(300);
+            written.set("all");
+            return null;
+        }, done -> { }, e -> { });
+        files.close();
+        assertEquals("all", written.get());
+    }
 }
