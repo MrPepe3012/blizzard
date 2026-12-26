@@ -1,5 +1,7 @@
 # Blizzard como nexo de las instancias de Prism
 
+> La conexión con Prism Launcher se ha sustituido por carpetas de Minecraft de cualquier launcher. Todo lo que aquí se refiere a Prism queda reemplazado por el [diseño de las carpetas](2026-12-26-folders-design.md).
+
 Estado: aprobado el 26 de diciembre de 2026.
 
 ## Qué es y por qué

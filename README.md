@@ -1,38 +1,55 @@
 # Blizzard
 
-Una sola carpeta de opciones para todas las instancias de Prism Launcher. Lo que guarde en una llega a las demás.
+Una sola carpeta de opciones para todos sus Minecraft. Lo que guarde en uno llega a los demás.
 
 Tiene dos partes:
 
-- **El mod**, para Minecraft 26.3 con Fabric. Añade un menú propio y los botones **SAVE** y **LOAD** en las pantallas de opciones.
-- **La aplicación**, para Windows. Muestra sus instancias y carga las opciones guardadas también en las que no tienen el mod, sea cual sea su versión de Minecraft.
+- **La aplicación**, para Windows. En ella agrega las carpetas de Minecraft (`.minecraft`) que quiera sincronizar, de cualquier launcher y versión.
+- **El mod**, para Minecraft 26.3 con Fabric. Añade un menú propio y los botones **SAVE** y **LOAD** en las pantallas de opciones. La aplicación lo instala sola.
 
-## Instalar la aplicación
+## Instalar
 
 1. Abra la última ejecución correcta de [Actions](../../actions/workflows/windows.yml) y descargue `Blizzard-installer`.
-2. Descomprima el archivo y abra el `.msi`. No pide permisos de administrador y ya incluye Java.
+2. Descomprima el archivo y abra el `.msi`. No pide permisos de administrador y ya incluye Java. Si tenía Blizzard abierto, el instalador lo cierra.
 3. Windows puede mostrar «Windows protegió su PC», porque el instalador no está firmado. Pulse **Más información** y **Ejecutar de todas formas**.
 4. Abra Blizzard desde el menú Inicio.
 
-## Usarla
+Desde entonces se inicia con Windows y se queda junto al reloj, aunque cierre la ventana. Puede desactivarlo en **Iniciar con Windows**.
 
-1. Active las instancias que quiera sincronizar. Blizzard guarda antes una copia de su `options.txt`.
-2. Cierre Prism Launcher y pulse **Conectar**. Así Prism ejecuta Blizzard antes de abrir cada partida.
-3. Pulse **SAVE** en una instancia con el mod. Las demás reciben esas opciones la próxima vez que las abra.
+## Carpetas
+
+Pulse **Agregar carpeta…** o arrastre las carpetas a la ventana. Blizzard guarda antes una copia de su `options.txt`.
+
+| La carpeta tiene | Qué hace Blizzard |
+|---|---|
+| Fabric y Minecraft 26.3 | Instala el mod y, si falta, Fabric API. Las opciones se cargan al abrir el juego |
+| Otra versión u otro loader | No instala el mod, porque el juego no se abriría. Cambia `options.txt` cuando Minecraft está cerrado |
+| Varias versiones con mods | Pregunta antes de instalar el mod, porque las demás no se abrirían |
+
+- **SAVE** guarda las opciones de esa carpeta. Las demás carpetas activadas las reciben.
+- **El interruptor** deja de enviarle opciones sin quitarla de la lista.
+- **Quitar** retira el mod. Las opciones, los mundos y los demás mods no se tocan.
+
+Si borra el mod de una carpeta, Blizzard no lo vuelve a instalar hasta que apague y encienda su interruptor.
 
 Las versiones anteriores a 1.13 usan otro formato. Entre ellas y las modernas solo se comparten el ratón, el sonido y el vídeo básico, no las teclas.
 
-Si una instancia ya tiene su propio comando previo, Blizzard se añade detrás. Si no puede hacerlo sin cambiar lo que hace ese comando, lo deja como está y lo indica en la lista.
+## Opciones
+
+Aquí están todos los estados que ha guardado. De cada uno puede:
+
+- **Usar en todas:** lo convierte en el que cargan las carpetas activadas.
+- **Cargar en…:** lo carga solo en las carpetas que elija.
+- **Comparar…:** muestra en qué se diferencia de otro estado o de una carpeta.
+- **Editarlo:** cambie controles, ratón, sonido o vídeo y pulse **Guardar como…**. El original no cambia.
+
+Un Minecraft abierto con el mod carga al momento lo que le pida desde la aplicación. Antes de cargar algo, lo que no estuviera guardado queda en **Automáticos**.
 
 ## Desinstalar
 
-Pulse **Desconectar** y desinstale Blizzard desde la configuración de Windows. Si olvida lo primero, Prism sigue abriendo sus instancias con normalidad.
+Quite antes las carpetas, para que Blizzard retire el mod de cada una. Después desinstálelo desde la configuración de Windows.
 
 Sus opciones guardadas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
-
-## Instalar el mod
-
-Copie `Blizzard-<versión>.jar` en la carpeta `mods` de la instancia. Necesita Fabric Loader y Fabric API.
 
 ## Compilar
 
@@ -45,5 +62,5 @@ Hace falta Java 25.
 El instalador solo se puede crear en Windows:
 
 ```bash
-./gradlew :app:installer --configure-on-demand
+./gradlew :app:installer
 ```
