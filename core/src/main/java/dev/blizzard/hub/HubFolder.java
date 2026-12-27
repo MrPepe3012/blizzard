@@ -72,6 +72,10 @@ public record HubFolder(Path root) {
         return root.resolve("trash/screenshots");
     }
 
+    Path servers() {
+        return root.resolve("servers");
+    }
+
     Path instances() {
         return root.resolve("instances");
     }
