@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.blizzard.app.FoldersModel.Added;
+import dev.blizzard.app.FoldersModel.Folder;
 import dev.blizzard.app.FoldersModel.ModState;
 import dev.blizzard.app.FoldersModel.Row;
 import dev.blizzard.app.FoldersModel.Status;
@@ -12,10 +13,15 @@ import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.Screenshots;
+import dev.blizzard.hub.Server;
+import dev.blizzard.hub.Servers;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -412,6 +418,75 @@ class FoldersModelTest {
         model.collectScreenshots();
         assertEquals("", row("PvP").error());
         assertEquals(List.of("PvP/a.png"), screenshots());
+    }
+
+    private static List<String> servers(Path folder) throws IOException {
+        List<String> servers = new ArrayList<>();
+        // The addresses follow the name of their field, with their length in two bytes.
+        String content = new String(Files.readAllBytes(folder.resolve("servers.dat")), StandardCharsets.ISO_8859_1);
+        for (int at = content.indexOf("\2ip"); at >= 0; at = content.indexOf("\2ip", at + 1)) {
+            servers.add(content.substring(at + 5, at + 5 + content.charAt(at + 4)));
+        }
+        return servers;
+    }
+
+    @Test
+    void sharesTheServers() throws IOException {
+        Path one = fabric("PvP");
+        Path other = old("Survival");
+        model.add(one);
+        model.add(other);
+        Servers servers = new Servers(hub);
+        servers.add(new Server("A", "a.example", null, null));
+        model.synchronize();
+        assertEquals(List.of("a.example"), servers(one));
+        assertEquals(List.of("a.example"), servers(other));
+
+        // Its game would not see the change.
+        open.add(other);
+        servers.add(new Server("B", "b.example", null, null));
+        model.synchronize();
+        assertEquals(List.of("a.example", "b.example"), servers(one));
+        assertEquals(List.of("a.example"), servers(other));
+        open.clear();
+
+        // It is off, and nothing that is done meanwhile is deleted when it is on again.
+        Folder folder = model.find(other).orElseThrow();
+        model.setSynchronized(folder, false);
+        model.synchronize();
+        assertEquals(List.of("a.example"), servers(other));
+        Files.copy(one.resolve("servers.dat"), other.resolve("servers.dat"), StandardCopyOption.REPLACE_EXISTING);
+        servers.delete(servers.list().get(0));
+        model.setSynchronized(folder, true);
+        model.synchronize();
+        assertEquals(2, servers(other).size());
+
+        // Neither if it is removed.
+        assertTrue(model.remove(folder));
+        servers.delete(servers.list().get(0));
+        model.add(other);
+        model.synchronize();
+        assertEquals(2, servers(other).size());
+    }
+
+    @Test
+    void aFailureWithServersDoesNotStopTheOthers() throws IOException {
+        Path one = fabric("PvP");
+        Path other = fabric("Survival");
+        model.add(one);
+        model.add(other);
+        new Servers(hub).add(new Server("A", "a.example", null, null));
+        Files.createDirectories(one.resolve("servers.dat"));
+        save("S", "0.5");
+        model.synchronize();
+        assertEquals(List.of("a.example"), servers(other));
+        assertTrue(Files.readString(one.resolve("options.txt")).contains("fov:0.5"));
+        assertFalse(model.read().get(0).error().isEmpty());
+        assertEquals("", model.read().get(1).error());
+        Files.delete(one.resolve("servers.dat"));
+        model.synchronize();
+        assertEquals("", model.read().get(0).error());
+        assertEquals(List.of("a.example"), servers(one));
     }
 
     @Test

@@ -11,6 +11,7 @@ import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.hub.Screenshots;
+import dev.blizzard.hub.Servers;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,9 +22,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /** The Minecraft folders that the user has added, and what is done with them. */
 public final class FoldersModel {
@@ -91,6 +94,8 @@ public final class FoldersModel {
     private final Predicate<Path> isOpen;
     private final GameFolder reader = new GameFolder();
     private final Map<String, String> errors = new HashMap<>();
+    private final Servers servers;
+    private final Map<String, String> serverErrors = new HashMap<>();
     private final Screenshots screenshots;
     private final Map<String, String> screenshotErrors = new ConcurrentHashMap<>();
 
@@ -99,6 +104,7 @@ public final class FoldersModel {
         this.hub = hub;
         this.instances = new Instances(hub);
         this.states = new StateStore(hub);
+        this.servers = new Servers(hub);
         this.screenshots = new Screenshots(hub);
         this.installer = installer;
         this.isOpen = isOpen;
@@ -118,7 +124,8 @@ public final class FoldersModel {
         boolean on = record.loadOnStart;
         List<GameVersion> versions = reader.versions(gameDir);
         Folder folder = new Folder(record.id, gameDir, record.name, versions.stream().findFirst());
-        String error = errors.getOrDefault(record.id, screenshotErrors.getOrDefault(record.id, ""));
+        String error = Stream.of(errors, serverErrors, screenshotErrors).map(map -> map.get(record.id))
+                .filter(Objects::nonNull).findFirst().orElse("");
         if (!Files.isDirectory(gameDir)) {
             return new Row(folder, on, Status.MISSING, "", false, ModState.UNKNOWN, false, error);
         }
@@ -243,8 +250,11 @@ public final class FoldersModel {
             }
             installer.uninstall(folder.gameDir());
         }
-        instances.remove(record(folder));
+        InstanceRecord record = record(folder);
+        servers.forget(record);
+        instances.remove(record);
         errors.remove(folder.id());
+        serverErrors.remove(folder.id());
         screenshotErrors.remove(folder.id());
         return true;
     }
@@ -269,7 +279,10 @@ public final class FoldersModel {
         }
     }
 
-    /** Does whatever is pending: installs, updates or removes the mod, and loads options where the game is closed. */
+    /**
+     * Does whatever is pending: installs, updates or removes the mod, loads options where the game is closed, and
+     * shares the servers.
+     */
     public void synchronize() throws IOException {
         Optional<SavedState> save = states.latestSave();
         for (InstanceRecord record : instances.list()) {
@@ -281,6 +294,26 @@ public final class FoldersModel {
             } catch (IOException | RuntimeException e) {
                 errors.put(record.id, describe(e));
             }
+            try {
+                shareServers(record);
+                serverErrors.remove(record.id);
+            } catch (IOException | RuntimeException e) {
+                serverErrors.put(record.id, describe(e));
+            }
+        }
+    }
+
+    private void shareServers(InstanceRecord known) throws IOException {
+        Path gameDir = Path.of(known.path);
+        // It may have been repaired just now, with another ID.
+        Optional<InstanceRecord> record = instances.find(gameDir);
+        if (record.isEmpty()) {
+            return;
+        }
+        if (record.get().loadOnStart) {
+            servers.sync(record.get(), () -> isOpen.test(gameDir));
+        } else {
+            servers.forget(record.get());
         }
     }
 

@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.blizzard.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["HudMixin", "OptionsSubScreenAccessor"],
+  "client": ["HudMixin", "OptionsSubScreenAccessor", "ServerListMixin"],
   "injectors": { "defaultRequire": 1 }
 }

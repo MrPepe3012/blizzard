@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -85,8 +87,8 @@ class ServersTest {
 
     private void syncAll() throws IOException {
         for (int i = 0; i < 2; i++) {
-            servers.sync(pvp, false);
-            servers.sync(survival, false);
+            servers.sync(pvp, () -> false);
+            servers.sync(survival, () -> false);
         }
     }
 
@@ -109,14 +111,14 @@ class ServersTest {
         assertEquals(List.of("a", "b", "c"), common());
         assertEquals(List.of("a", "b", "c"), has(pvp));
         assertEquals(List.of("a", "b", "c"), has(survival));
-        assertEquals(List.of("a", "b", "c"), addresses(servers.sync(pvp, false)));
+        assertEquals(List.of("a", "b", "c"), addresses(servers.sync(pvp, () -> false)));
         assertArrayEquals(original, Files.readAllBytes(backups().stream()
                 .filter(file -> file.toString().contains("Survival")).findFirst().orElseThrow()));
     }
 
     @Test
     void nothingToShare() throws IOException {
-        assertEquals(List.of(), servers.sync(pvp, false));
+        assertEquals(List.of(), servers.sync(pvp, () -> false));
         assertFalse(Files.exists(file(pvp)));
         assertEquals(List.of(), servers.list());
         assertEquals(List.of(), servers.deleted());
@@ -159,7 +161,7 @@ class ServersTest {
                 "otra cosa".getBytes(StandardCharsets.UTF_8), Nbt.write(Map.of("other", 1)))) {
             Files.write(file(pvp), content);
             // While the game is open it stays as it is.
-            servers.sync(pvp, true);
+            servers.sync(pvp, () -> true);
             assertArrayEquals(content, Files.readAllBytes(file(pvp)));
             syncAll();
             assertEquals(List.of("a", "b"), has(pvp));
@@ -167,7 +169,7 @@ class ServersTest {
             assertArrayEquals(content, Files.readAllBytes(backups().get(copies++)));
         }
         Files.delete(file(pvp));
-        servers.sync(pvp, true);
+        servers.sync(pvp, () -> true);
         assertFalse(Files.exists(file(pvp)));
         syncAll();
         assertEquals(List.of("a", "b"), has(pvp));
@@ -179,7 +181,7 @@ class ServersTest {
         write(pvp, "a", "b", "c", "d", "e");
         syncAll();
         write(pvp, "a", "b", "x");
-        servers.sync(pvp, true);
+        servers.sync(pvp, () -> true);
         assertEquals(List.of("a", "b", "x"), has(pvp));
         assertEquals(6, common().size());
         syncAll();
@@ -209,8 +211,8 @@ class ServersTest {
     void twoOpenGames() throws IOException {
         write(pvp, "a", "b", "c");
         syncAll();
-        List<Server> pvpScreen = servers.sync(pvp, false);
-        List<Server> survivalScreen = servers.sync(survival, false);
+        List<Server> pvpScreen = servers.sync(pvp, () -> false);
+        List<Server> survivalScreen = servers.sync(survival, () -> false);
         write(pvp, "a", "b", "c", "x");
         servers.send(pvp, pvpScreen);
         assertEquals(List.of("a", "b", "c", "x"), common());
@@ -219,7 +221,7 @@ class ServersTest {
         servers.send(survival, survivalScreen);
         assertEquals(List.of("c", "x", "a", "b"), common());
         write(survival, "c", "a");
-        servers.send(survival, servers.sync(survival, true));
+        servers.send(survival, servers.sync(survival, () -> true));
         assertEquals(List.of("c", "x", "a"), common());
         assertEquals(List.of("c", "a"), has(survival));
         syncAll();
@@ -232,9 +234,9 @@ class ServersTest {
     void anOldScreenDeletesNothing() throws IOException {
         write(pvp, "a", "b");
         syncAll();
-        List<Server> screen = servers.sync(pvp, false);
+        List<Server> screen = servers.sync(pvp, () -> false);
         servers.add(new Server("X", "x", null, null));
-        servers.sync(pvp, false);
+        servers.sync(pvp, () -> false);
         assertEquals(List.of("a", "b", "x"), has(pvp));
         write(pvp, "b", "a");
         servers.send(pvp, screen);
@@ -245,7 +247,7 @@ class ServersTest {
     void aScreenMayDeleteSeveral() throws IOException {
         write(pvp, "a", "b", "c");
         syncAll();
-        List<Server> screen = servers.sync(pvp, false);
+        List<Server> screen = servers.sync(pvp, () -> false);
         write(pvp, "a");
         servers.send(pvp, screen);
         syncAll();
@@ -304,7 +306,7 @@ class ServersTest {
         syncAll();
         write(pvp, "a", "b");
         servers.add(new Server("C", "c", null, null));
-        assertEquals(3, servers.sync(pvp, false).size());
+        assertEquals(3, servers.sync(pvp, () -> false).size());
         assertEquals(3, has(pvp).size());
         assertEquals(3, common().size());
     }
@@ -322,13 +324,43 @@ class ServersTest {
             Files.setLastModifiedTime(path, old);
         }
         syncAll();
-        servers.sync(pvp, true);
+        servers.sync(pvp, () -> fail("There is nothing to write"));
         for (Path path : files) {
             assertEquals(old, Files.getLastModifiedTime(path), path.toString());
         }
         servers.add(new Server("X", "x", null, null));
-        servers.sync(pvp, true);
+        servers.sync(pvp, () -> true);
         assertEquals(old, Files.getLastModifiedTime(file(pvp)));
+    }
+
+    /** Otherwise the app would wait for each folder while another program is busy. */
+    @Test
+    void doesNotWaitWithoutNews() throws Exception {
+        servers.sync(survival, () -> false);
+        write(pvp, "a", "b");
+        syncAll();
+        servers.add(new Server("X", "x", null, null));
+        servers.sync(survival, () -> false);
+        servers.sync(pvp, () -> true);
+        Thread other = new Thread(() -> {
+            try {
+                // It is waiting for its game to be closed.
+                servers.sync(pvp, () -> true);
+                servers.sync(survival, () -> false);
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        boolean done = hub.locked(() -> {
+            other.start();
+            try {
+                other.join(3000);
+            } catch (InterruptedException e) {
+                throw new IOException(e);
+            }
+            return !other.isAlive();
+        });
+        assertTrue(done);
     }
 
     @Test

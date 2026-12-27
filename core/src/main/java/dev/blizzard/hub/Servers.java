@@ -15,7 +15,9 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * The list of servers that every folder shares. For each folder it remembers the list that it knows that is in its
@@ -42,42 +44,40 @@ public final class Servers {
     }
 
     /**
-     * Joins the list of a folder with the common one. The file of the folder only changes if its game is not
-     * {@code open}, as the game would not see it and would write its own one again.
+     * Joins the list of a folder with the common one. The file of the folder does not change while its game is open, as
+     * the game would not see it and would write its own one again.
      *
+     * @param isOpen whether the game is open, which is only asked if the file has to change
      * @return the list that the folder has now
      */
-    public List<Server> sync(InstanceRecord instance, boolean open) throws IOException {
+    public List<Server> sync(InstanceRecord instance, BooleanSupplier isOpen) throws IOException {
+        Optional<List<Server>> settled = settled(instance, isOpen);
+        if (settled.isPresent()) {
+            return settled.get();
+        }
         return folder.locked(() -> {
             List<Server> common = common();
             Path file = file(instance);
             ServerFile local = readOrNull(file);
-            if (open) {
-                if (local == null) {
-                    return List.of();
-                }
-                List<Server> known = known(instance);
-                setCommon(common, ServerMerge.merge(believable(known, local.servers(), common), local.servers(),
-                        common));
-                setKnown(instance, local.servers());
-                return local.servers();
-            }
             if (local == null) {
                 // Missing or damaged. Nobody has deleted its servers.
-                if (common.isEmpty()) {
-                    return common;
+                if (common.isEmpty() || isOpen.getAsBoolean()) {
+                    return List.of();
                 }
                 backUp(instance, file);
                 HubFolder.write(file, ServerFile.of(common).format());
                 setKnown(instance, common);
                 return common;
             }
-            List<Server> known = known(instance);
-            List<Server> merged = ServerMerge.merge(believable(known, local.servers(), common), local.servers(),
-                    common);
+            List<Server> had = local.servers();
+            List<Server> merged = ServerMerge.merge(believable(known(instance), had, common), had, common);
             setCommon(common, merged);
             byte[] content = local.with(merged).format();
             if (!Arrays.equals(content, local.format())) {
+                if (isOpen.getAsBoolean()) {
+                    setKnown(instance, had);
+                    return had;
+                }
                 if (!Files.exists(knownFile(instance))) {
                     backUp(instance, file);
                 }
@@ -88,14 +88,38 @@ public final class Servers {
         });
     }
 
-    /** Sends the list that the game of a folder has just saved, from a screen that had read {@code last}. */
-    public void send(InstanceRecord instance, List<Server> last) throws IOException {
-        folder.locked(() -> {
+    /**
+     * What a folder has, if there is nothing to do for now. It does not lock the shared folder, so as not to wait for
+     * another program in vain.
+     */
+    private Optional<List<Server>> settled(InstanceRecord instance, BooleanSupplier isOpen) throws IOException {
+        ServerFile common = readOrNull(commonFile());
+        ServerFile known = readOrNull(knownFile(instance));
+        ServerFile local = readOrNull(file(instance));
+        if (local == null) {
+            return common == null || common.servers().isEmpty() ? Optional.of(List.of()) : Optional.empty();
+        }
+        List<Server> had = local.servers();
+        if (common == null || known == null || !known.servers().equals(had)
+                || !ServerMerge.merge(had, had, common.servers()).equals(common.servers())) {
+            return Optional.empty();
+        }
+        return Arrays.equals(local.with(common.servers()).format(), local.format()) || isOpen.getAsBoolean()
+                ? Optional.of(had) : Optional.empty();
+    }
+
+    /**
+     * Sends the list that the game of a folder has just saved, from a screen that had read {@code last}.
+     *
+     * @return the list that the folder has now
+     */
+    public List<Server> send(InstanceRecord instance, List<Server> last) throws IOException {
+        return folder.locked(() -> {
             ServerFile local = ServerFile.read(file(instance));
             List<Server> common = common();
             setCommon(common, ServerMerge.merge(last, local.servers(), common));
             setKnown(instance, local.servers());
-            return null;
+            return local.servers();
         });
     }
 

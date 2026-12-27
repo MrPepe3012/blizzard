@@ -5,7 +5,8 @@
   "name": "Blizzard tests",
   "environment": "client",
   "entrypoints": {
-    "fabric-client-gametest": ["dev.blizzard.test.OptionsStatesTest", "dev.blizzard.test.PendingLoadsTest"]
+    "fabric-client-gametest": ["dev.blizzard.test.OptionsStatesTest", "dev.blizzard.test.PendingLoadsTest",
+      "dev.blizzard.test.ServerSyncTest"]
   },
   "depends": { "blizzard": "*" }
 }
