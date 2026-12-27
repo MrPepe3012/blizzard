@@ -84,6 +84,18 @@ public record HubFolder(Path root) {
         return root.resolve("trash/resourcepacks");
     }
 
+    Path worlds() {
+        return root.resolve("worlds");
+    }
+
+    Path deletedWorlds() {
+        return root.resolve("trash/worlds");
+    }
+
+    Path worldBackups() {
+        return root.resolve("backups/worlds");
+    }
+
     Path instances() {
         return root.resolve("instances");
     }

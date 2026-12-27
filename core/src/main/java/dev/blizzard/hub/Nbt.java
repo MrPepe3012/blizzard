@@ -19,15 +19,15 @@ final class Nbt {
     record Items(byte type, List<Object> values) {
     }
 
-    private static final int END = 0;
+    static final int END = 0;
     private static final int BYTE = 1;
     private static final int SHORT = 2;
-    private static final int INT = 3;
-    private static final int LONG = 4;
+    static final int INT = 3;
+    static final int LONG = 4;
     private static final int FLOAT = 5;
     private static final int DOUBLE = 6;
     private static final int BYTES = 7;
-    private static final int STRING = 8;
+    static final int STRING = 8;
     private static final int LIST = 9;
     static final byte COMPOUND = 10;
     private static final int INTS = 11;
@@ -98,6 +98,48 @@ final class Nbt {
             }
             default -> throw new IOException("Damaged file: unknown type " + type);
         };
+    }
+
+    /** Passes over a value of a stream without keeping it. */
+    static void skip(DataInputStream in, int type) throws IOException {
+        skip(in, type, 1);
+    }
+
+    private static void skip(DataInputStream in, int type, int depth) throws IOException {
+        if (depth > MAX_DEPTH) {
+            throw new IOException("Damaged file: too many levels");
+        }
+        switch (type) {
+            case BYTE -> skipBytes(in, 1);
+            case SHORT -> skipBytes(in, Short.BYTES);
+            case INT, FLOAT -> skipBytes(in, Integer.BYTES);
+            case LONG, DOUBLE -> skipBytes(in, Long.BYTES);
+            case BYTES -> skipBytes(in, in.readInt());
+            case STRING -> skipBytes(in, in.readUnsignedShort());
+            case LIST -> {
+                byte items = in.readByte();
+                int count = in.readInt();
+                for (int i = 0; i < count && items != END; i++) {
+                    skip(in, items, depth + 1);
+                }
+            }
+            case COMPOUND -> {
+                for (byte item = in.readByte(); item != END; item = in.readByte()) {
+                    skip(in, STRING, depth);
+                    skip(in, item, depth + 1);
+                }
+            }
+            case INTS -> skipBytes(in, (long) in.readInt() * Integer.BYTES);
+            case LONGS -> skipBytes(in, (long) in.readInt() * Long.BYTES);
+            default -> throw new IOException("Damaged file: unknown type " + type);
+        }
+    }
+
+    private static void skipBytes(DataInputStream in, long count) throws IOException {
+        if (count < 0) {
+            throw new IOException("Damaged file: length " + count);
+        }
+        in.skipNBytes(count);
     }
 
     /** Checks it before reserving memory for it. */
