@@ -36,6 +36,11 @@ public final class Tray {
         return SystemTray.isSupported();
     }
 
+    /** Whether the icon has more than 16 pixels, as when Windows makes everything larger. */
+    public static boolean isLarge() {
+        return SystemTray.getSystemTray().getTrayIconSize().width > 16;
+    }
+
     /** False if there is nowhere to show it yet, which happens while Windows is starting. */
     public boolean show() {
         if (!shown) {

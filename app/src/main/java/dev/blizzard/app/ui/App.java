@@ -34,6 +34,7 @@ public final class App extends Application {
     private static final Path MODS = Path.of(System.getProperty("blizzard.mods", "mods"));
     /** Set by the installed program. */
     private static final String PROGRAM = System.getProperty("jpackage.app-path");
+    private static final int[] ICONS = {16, 32, 256};
     /** Whether the user knows that closing the window does not close the app. */
     private static final String EXPLAINED = "explained";
 
@@ -76,7 +77,9 @@ public final class App extends Application {
         }
 
         stage.setTitle("Blizzard");
-        stage.getIcons().add(new Image(App.class.getResourceAsStream("icon.png")));
+        for (int size : ICONS) {
+            stage.getIcons().add(new Image(App.class.getResourceAsStream("icon-" + size + ".png")));
+        }
         stage.setScene(new Scene(view, 940, 600));
         stage.setMinWidth(820);
         stage.setMinHeight(420);
@@ -86,7 +89,7 @@ public final class App extends Application {
         });
         if (Tray.isSupported()) {
             Platform.setImplicitExit(false);
-            tray = new Tray(App.class.getResource("icon.png"), texts.get("tray.open"), texts.get("tray.quit"),
+            tray = new Tray(App.class.getResource(Tray.isLarge() ? "icon-32.png" : "icon-16.png"), texts.get("tray.open"), texts.get("tray.quit"),
                     () -> Platform.runLater(this::show), () -> Platform.runLater(this::quit));
             trayShown = tray.show();
         }

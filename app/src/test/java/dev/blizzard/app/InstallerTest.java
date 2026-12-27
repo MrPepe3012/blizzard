@@ -116,6 +116,9 @@ class InstallerTest {
 
         msiexec("/i", msi, "INSTALLDIR=\"" + folder + "\"");
         try {
+            Path shortcut = Path.of(powershell("[Environment]::GetFolderPath('Desktop')")).resolve("Blizzard.lnk");
+            assertTrue(Files.exists(shortcut), "there is nothing on the desktop");
+            assertEquals(List.of("ff0c1014", "True"), icon());
             Process game = OpenGamesTest.open(old);
             open("--background");
             await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.8.0+26.3.jar")));
@@ -141,7 +144,8 @@ class InstallerTest {
             game.waitFor();
             await("the options are loaded", () -> Files.readString(old.resolve("options.txt")).equals(LOADED));
 
-            open();
+            // As a double click does. The program that is already open shows its window.
+            powershell("$env:BLIZZARD_HOME = '" + hub.root() + "'; Invoke-Item '" + shortcut + "'");
             await("the window is shown", () -> title().contains("Blizzard"));
             Thread.sleep(3000);
             screenshot("installed");
@@ -162,10 +166,19 @@ class InstallerTest {
         }
         assertFalse(isRunning());
         assertFalse(Files.exists(program));
+        assertEquals("", powershell("Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter Blizzard*"));
         assertEquals("", autostart());
         assertEquals(LOADED, Files.readString(old.resolve("options.txt")));
         assertEquals(1, collected().size());
         assertArrayEquals(TestImages.png(640, 360), Files.readAllBytes(collected().getFirst()));
+    }
+
+    /** The color of a corner of the icon of the program, and whether the color of the letters is in it. */
+    private List<String> icon() throws Exception {
+        return List.of(powershell("Add-Type -AssemblyName System.Drawing; "
+                + "$b = [Drawing.Icon]::ExtractAssociatedIcon('" + program + "').ToBitmap(); $b.GetPixel(1, 1).Name; "
+                + "$c = foreach ($x in 0..($b.Width - 1)) { foreach ($y in 0..($b.Height - 1)) { $b.GetPixel($x, $y).Name } }; "
+                + "$c -contains 'ffa8dcf5'").split("\\R"));
     }
 
     private List<Path> collected() throws Exception {

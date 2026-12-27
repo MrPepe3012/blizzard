@@ -12,7 +12,7 @@ Tiene dos partes:
 1. Abra la última ejecución correcta de [Actions](../../actions/workflows/windows.yml) y descargue `Blizzard-installer`.
 2. Descomprima el archivo y abra el `.msi`. No pide permisos de administrador y ya incluye Java. Si tenía Blizzard abierto, el instalador lo cierra.
 3. Windows puede mostrar «Windows protegió su PC», porque el instalador no está firmado. Pulse **Más información** y **Ejecutar de todas formas**.
-4. Abra Blizzard desde el menú Inicio.
+4. Abra Blizzard con doble clic en su icono del escritorio. También está en el menú Inicio.
 
 Desde entonces se inicia con Windows y se queda junto al reloj, aunque cierre la ventana. Puede desactivarlo en **Iniciar con Windows**.
 
