@@ -49,11 +49,20 @@ Aquí están todos los estados que ha guardado. De cada uno puede:
 
 Un Minecraft abierto con el mod carga al momento lo que le pida desde la aplicación. Antes de cargar algo, lo que no estuviera guardado queda en **Automáticos**.
 
+## Capturas
+
+Las capturas de todas las carpetas activadas aparecen aquí en cuanto las hace, también las que ya tenía. Pulse una para verla en grande, copiarla o abrir su carpeta.
+
+- Blizzard no toca las capturas originales. Si elimina una aquí, sigue en la carpeta del juego. Si la elimina allí, sigue aquí.
+- Las que elimina aquí quedan 30 días en la papelera de Blizzard, en `%APPDATA%\Blizzard\trash`, y no vuelven a aparecer.
+- Si el juego y Blizzard están en el mismo disco, no ocupan espacio de más. En otro disco se copian.
+- Al quitar una carpeta, las capturas ya recogidas se quedan en Blizzard.
+
 ## Desinstalar
 
 Quite antes las carpetas, para que Blizzard retire el mod de cada una. Después desinstálelo desde la configuración de Windows.
 
-Sus opciones guardadas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
+Sus opciones guardadas y sus capturas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
 
 ## Compilar
 

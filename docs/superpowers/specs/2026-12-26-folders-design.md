@@ -22,7 +22,7 @@ Carpetas                                          [Agregar carpeta…]
 - **Carpeta compartida por varias versiones de Fabric:** el mod impediría abrir las demás. Se pregunta antes.
 - **SAVE** en cada fila guarda las opciones de esa carpeta, como el botón del mod.
 - **Interruptor:** apagado, la carpeta sigue en la lista y no recibe opciones.
-- **Quitar:** retira el mod y deja de sincronizar. Opciones, mundos y demás mods no se tocan. Fabric API solo se retira si lo puso Blizzard y no queda ningún otro mod.
+- **Quitar:** retira el mod y deja de sincronizar. Las capturas ya recogidas se quedan en Blizzard. Opciones, mundos y demás mods no se tocan. Fabric API solo se retira si lo puso Blizzard y no queda ningún otro mod.
 - **Segundo plano:** Blizzard se inicia con Windows y se queda junto al reloj. Cerrar la ventana no lo cierra. Se puede desactivar.
 - **Prism:** desaparece la conexión. Si estaba activada, Blizzard retira su comando en cuanto Prism esté cerrado. Las instancias que ya estaban activadas aparecen en la lista.
 

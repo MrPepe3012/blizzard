@@ -1,5 +1,6 @@
 package dev.blizzard.app;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,8 @@ import dev.blizzard.app.folders.OpenGamesTest;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Screenshot;
+import dev.blizzard.hub.Screenshots;
 import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Toolkit;
@@ -16,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import javax.imageio.ImageIO;
@@ -46,7 +50,7 @@ class InstallerTest {
                 command);
     }
 
-    private static String powershell(String command) throws Exception {
+    static String powershell(String command) throws Exception {
         return new String(new ProcessBuilder("powershell", "-NoProfile", "-Command",
                 "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + command).start()
                 .getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
@@ -64,7 +68,7 @@ class InstallerTest {
         return powershell("(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).Blizzard");
     }
 
-    private static void await(String what, Callable<Boolean> condition) throws Exception {
+    static void await(String what, Callable<Boolean> condition) throws Exception {
         long start = System.nanoTime();
         while (!condition.call()) {
             assertTrue(System.nanoTime() - start < 60_000_000_000L, "it has not happened: " + what);
@@ -114,7 +118,7 @@ class InstallerTest {
         try {
             Process game = OpenGamesTest.open(old);
             open("--background");
-            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.7.0+26.3.jar")));
+            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.8.0+26.3.jar")));
             assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
             await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
             await("it starts with Windows", () -> !autostart().isEmpty());
@@ -123,7 +127,15 @@ class InstallerTest {
             assertTrue(command.matches("\".*\" --background"), command);
             assertTrue(Files.isSameFile(program, Path.of(command.substring(1, command.lastIndexOf('"')))), command);
             assertEquals("", title());
+            // Minecraft takes a while to write a screenshot, which already has its name.
+            byte[] image = TestImages.png(640, 360);
+            Path taken = Files.createDirectories(old.resolve("screenshots")).resolve("2026-12-27_10.00.00.png");
+            Files.write(taken, Arrays.copyOf(image, image.length / 2));
             Thread.sleep(12_000);
+            assertEquals(List.of(), collected());
+            Files.write(taken, image);
+            await("the screenshot is collected", () -> !collected().isEmpty());
+            assertTrue(Files.isSameFile(taken, collected().getFirst()), collected().toString());
             assertEquals(OPTIONS, Files.readString(old.resolve("options.txt")));
             game.getOutputStream().close();
             game.waitFor();
@@ -152,6 +164,12 @@ class InstallerTest {
         assertFalse(Files.exists(program));
         assertEquals("", autostart());
         assertEquals(LOADED, Files.readString(old.resolve("options.txt")));
+        assertEquals(1, collected().size());
+        assertArrayEquals(TestImages.png(640, 360), Files.readAllBytes(collected().getFirst()));
+    }
+
+    private List<Path> collected() throws Exception {
+        return new Screenshots(hub).list().stream().map(Screenshot::file).toList();
     }
 
     /** For a person to look at. */

@@ -66,8 +66,9 @@ Reglas para combinar un estado con una instancia:
 
 ### Capturas
 
-- Cada captura aparece en Blizzard en cuanto Minecraft la guarda, clasificada por instancia. En instancias sin el mod, al cerrar el juego.
-- El original se queda en la instancia. Borrar uno no borra el otro.
+- Cada captura aparece en Blizzard en cuanto Minecraft la guarda, clasificada por instancia. En las carpetas sin el mod lo hace la aplicación, también con el juego abierto. Solo se recogen las de las carpetas activadas.
+- También se recogen las que ya existían.
+- El original se queda en la instancia. Borrar uno no borra el otro. Las borradas en Blizzard quedan 30 días en su papelera.
 
 ### Servidores
 
