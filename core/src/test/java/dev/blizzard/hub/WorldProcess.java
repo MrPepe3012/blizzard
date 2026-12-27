@@ -41,8 +41,9 @@ final class WorldProcess implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
-        process.destroyForcibly();
+    public void close() {
+        // Its locks last until it has ended.
+        process.destroyForcibly().onExit().join();
     }
 
     public static void main(String[] args) throws IOException {

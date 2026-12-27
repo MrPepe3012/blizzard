@@ -192,7 +192,7 @@ class WorldsTest {
         for (Path folder : List.of(root.resolve("worlds"), temp.resolve("PvP"), temp.resolve("Otra"))) {
             if (Files.isDirectory(folder)) {
                 try (Stream<Path> files = Files.list(folder)) {
-                    files.filter(file -> !file.endsWith("saves") && !file.toString().endsWith(".in-use"))
+                    files.filter(file -> !file.endsWith("saves") && !file.endsWith("backups") && !file.toString().endsWith(".in-use"))
                             .filter(file -> !Files.exists(file.resolve(".blizzard.json"))
                                     || !file.getParent().equals(root.resolve("worlds"))).forEach(found::add);
                 }

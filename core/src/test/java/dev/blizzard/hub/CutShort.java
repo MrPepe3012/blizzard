@@ -3,6 +3,8 @@ package dev.blizzard.hub;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Path;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** As if the power was cut after a number of operations: nothing else is done, not even what tidies up. */
 class CutShort extends WorldFiles {
@@ -52,6 +54,18 @@ class CutShort extends WorldFiles {
     byte[] copyFile(Path from, Path to, Copied copied) throws IOException {
         count();
         return super.copyFile(from, to, copied);
+    }
+
+    @Override
+    void zip(Path world, Path file, Progress progress) throws IOException {
+        count();
+        super.zip(world, file, progress);
+    }
+
+    @Override
+    void extractFile(ZipFile zip, ZipEntry entry, Path file, Copied copied) throws IOException {
+        count();
+        super.extractFile(zip, entry, file, copied);
     }
 
     @Override

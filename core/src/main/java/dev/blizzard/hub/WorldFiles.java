@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** Moves, copies and deletes worlds. It never follows a link, as what is there belongs to someone else. */
 class WorldFiles {
@@ -30,7 +32,7 @@ class WorldFiles {
     private static final int BUFFER = 1 << 20;
 
     /** One file or folder of a world. */
-    private record Item(Path path, boolean isFolder, long size, FileTime changed) {
+    record Item(Path path, boolean isFolder, long size, FileTime changed) {
     }
 
     /** Told how many bytes have just been copied. */
@@ -73,6 +75,19 @@ class WorldFiles {
             out.force(true);
         }
         return digest.digest();
+    }
+
+    /** Copies a world to a single file. Fails if the world changes meanwhile. */
+    void zip(Path world, Path file, Progress progress) throws IOException {
+        List<Item> items = items(world);
+        WorldBackups.write(file, world.getFileName().toString(), items, world, progress);
+        if (!items(world).equals(items)) {
+            throw new IOException("It has changed while it was being copied: " + world);
+        }
+    }
+
+    void extractFile(ZipFile zip, ZipEntry entry, Path file, Copied copied) throws IOException {
+        WorldBackups.extract(zip, entry, file, copied);
     }
 
     /** Also an empty folder. */

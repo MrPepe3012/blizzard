@@ -47,6 +47,7 @@ public final class Worlds {
 
     private final HubFolder hub;
     private final WorldFiles files;
+    private final WorldBackups backups;
 
     public Worlds(HubFolder hub) {
         this(hub, new WorldFiles());
@@ -55,6 +56,7 @@ public final class Worlds {
     Worlds(HubFolder hub, WorldFiles files) {
         this.hub = hub;
         this.files = files;
+        this.backups = new WorldBackups(hub, files);
     }
 
     /** Every world, the last played one first. */
@@ -226,7 +228,7 @@ public final class Worlds {
     // Sharing.
 
     /**
-     * Shares a world of an instance, which must be closed. At any moment, the whole world is in one of the two
+     * Shares a world of an instance, which must be closed, after making a copy of it. At any moment, the whole world is in one of the two
      * places, or in both.
      */
     public World share(Path world, Progress progress) throws IOException {
@@ -234,13 +236,30 @@ public final class Worlds {
         if (WorldFiles.LEVEL.stream().noneMatch(level -> Files.isRegularFile(world.resolve(level)))) {
             throw new IOException("Not a world: " + world);
         }
-        files.lockSession(world).close();
         Files.createDirectories(hub.worlds());
         String id = newId();
         try (WorldUse use = WorldUse.take(world.getFileName().toString(), lock(id), PROGRAM)) {
-            if (!hub.locked(() -> moveIn(world, id))) {
-                files.needSpace(hub.worlds(), size);
-                copyIn(world, id, progress);
+            boolean sameDisk = Files.getFileStore(world).equals(Files.getFileStore(hub.worlds()));
+            if (!sameDisk) {
+                files.needSpace(hub.worlds(), 2 * size);
+            }
+            try {
+                try (WorldFiles.AutoLock session = files.lockSession(world)) {
+                    backups.make(world, id, (done, total) -> progress.at(done, sameDisk ? total : 2 * total));
+                }
+                if (!hub.locked(() -> moveIn(world, id))) {
+                    files.needSpace(hub.worlds(), size);
+                    copyIn(world, id, sameDisk ? progress : (done, total) -> progress.at(total + done, 2 * total));
+                }
+            } catch (IOException e) {
+                if (!Files.exists(hub.worlds().resolve(id))) {
+                    try {
+                        backups.forget(id);
+                    } catch (IOException other) {
+                        e.addSuppressed(other);
+                    }
+                }
+                throw e;
             }
         }
         return find(id).orElseThrow(() -> new NoSuchFileException(hub.worlds().resolve(id).toString()));
@@ -344,7 +363,7 @@ public final class Worlds {
         }
     }
 
-    /** Stops sharing a world, which becomes one of an instance. Returns where it is. */
+    /** Stops sharing a world, which becomes one of an instance, like its copies. Returns where it is. */
     public Path giveBack(World world, Path gameDir, Progress progress) throws IOException {
         Path saves = gameDir.resolve("saves");
         try (WorldUse use = use(world, PROGRAM)) {
@@ -377,6 +396,7 @@ public final class Worlds {
                 leave(world.id());
                 return null;
             });
+            backups.giveBack(world.id(), folder.getFileName().toString(), gameDir);
             return target;
         }
     }
@@ -472,7 +492,49 @@ public final class Worlds {
         });
     }
 
-    /** Deletes forever what was deleted before a moment. */
+    // Copies.
+
+    /** Makes a copy of a world, which this program must be using. The last ones are kept. */
+    public Path backUp(World world, Progress progress) throws IOException {
+        return backups.make(world.folder(), world.id(), progress);
+    }
+
+    /** The copies of a world, the last one first. */
+    public List<Backup> backups(World world) throws IOException {
+        return backups.list(world.id());
+    }
+
+    /**
+     * Replaces a world with one of its copies. The world goes to the trash, and the new one gets the rest of the
+     * copies.
+     */
+    public World restore(World world, Backup backup, Progress progress) throws IOException {
+        try (WorldUse use = use(world, PROGRAM)) {
+            String id = newId();
+            Path temp = temp(id);
+            try (WorldUse next = WorldUse.take(world.name(), lock(id), PROGRAM)) {
+                try {
+                    Path folder = backups.extract(backup, temp, progress);
+                    Saved saved = read(hub.worlds().resolve(world.id()));
+                    saved.folder = folder.getFileName().toString();
+                    files.write(temp.resolve(RECORD), GSON.toJson(saved));
+                    // For a moment there may be two, but never none.
+                    files.move(temp, hub.worlds().resolve(id));
+                } catch (IOException e) {
+                    tidy(temp, e);
+                    throw e;
+                }
+                hub.locked(() -> {
+                    moveToTrash(world.id(), hub.worlds().resolve(world.id()));
+                    return null;
+                });
+                backups.rename(world.id(), id);
+            }
+            return find(id).orElseThrow(() -> new NoSuchFileException(hub.worlds().resolve(id).toString()));
+        }
+    }
+
+    /** Deletes forever what was deleted before a moment, with its copies. */
     public void emptyTrash(Instant before) throws IOException {
         if (!Files.isDirectory(hub.deletedWorlds())) {
             return;
@@ -482,6 +544,7 @@ public final class Worlds {
                 // In one step, so that half a world cannot be restored.
                 files.move(hub.deletedWorlds().resolve(world.id()), hub.deletedWorlds().resolve("." + world.id()
                         + TEMP));
+                backups.forget(world.id());
             }
         }
         List<Path> gone = new ArrayList<>();
