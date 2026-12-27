@@ -73,5 +73,21 @@
   "blizzard.options.load.done": "Opciones cargadas",
   "blizzard.world.shared": "Compartido",
   "blizzard.world.in_use": "En uso en «%s»",
-  "blizzard.world.in_use.unknown": "En uso en otra carpeta"
+  "blizzard.world.in_use.unknown": "En uso en otra carpeta",
+  "blizzard.world.warning.title": "Abrir «%s» aquí lo cambiará",
+  "blizzard.world.warning.version": "Se guardó con Minecraft %s y se convertirá a %s.",
+  "blizzard.world.warning.newer": "Se guardó con Minecraft %s y este es más antiguo: %s. Puede dañarse o no abrirse.",
+  "blizzard.world.warning.unknown_version": "una versión antigua",
+  "blizzard.world.warning.mods": "Tiene contenido de mods que no están aquí y lo perderá: %s.",
+  "blizzard.world.warning.more_mods": "%s y %s más",
+  "blizzard.world.warning.copy": "Copiar y jugar",
+  "blizzard.world.warning.play": "Jugar sin copia",
+  "blizzard.world.warning.copying": "Copiando… %s %%",
+  "blizzard.world.warning.cancelling": "Cancelando…",
+  "blizzard.world.warning.no_space": "No se pudo copiar: libere %s MB en el disco de Blizzard.",
+  "blizzard.world.warning.failed": "No se pudo copiar. Consulte el registro del juego.",
+  "blizzard.world.delete.title": "«%s» está compartido",
+  "blizzard.world.delete.message": "Si lo quita de este Minecraft, sigue en los demás, y puede volver a mostrarlo desde la aplicación Blizzard.\n\nSi lo elimina en todos, puede restaurarlo desde la aplicación Blizzard durante 30 días.",
+  "blizzard.world.delete.hide": "Quitar de este Minecraft",
+  "blizzard.world.delete.everywhere": "Eliminar en todos"
 }

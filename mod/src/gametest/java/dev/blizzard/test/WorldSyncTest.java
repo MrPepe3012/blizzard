@@ -1,5 +1,6 @@
 package dev.blizzard.test;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.Progress;
@@ -8,6 +9,7 @@ import dev.blizzard.hub.SyncChoices;
 import dev.blizzard.hub.World;
 import dev.blizzard.hub.Worlds;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -28,6 +31,7 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldSelectionList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
@@ -74,6 +78,8 @@ public class WorldSyncTest implements FabricClientGameTest {
             keepsTheOwnOnes(world, id);
             convertsOldOnes();
             hidesThem(world, id);
+            warns(world, id);
+            asksBeforeDeleting(world, id);
         } catch (IOException e) {
             throw new AssertionError(e);
         }
@@ -195,7 +201,10 @@ public class WorldSyncTest implements FabricClientGameTest {
                 }
             }
         });
-        client.click("I Know What I'm Doing!");
+        client.check("and asked once, with what changes: " + texts(), client.screen().equals("WorldWarningScreen")
+                && texts().contains("1.20.1") && worlds.backups(world).size() == 1);
+        client.context.takeScreenshot("world-warning-version");
+        client.click("Back Up and Play");
         waitFor(() -> client.screen().equals("ConfirmScreen"));
         client.click("Yes");
         waitForWorld();
@@ -205,6 +214,7 @@ public class WorldSyncTest implements FabricClientGameTest {
         } catch (InterruptedException e) {
             throw new AssertionError(e);
         }
+        client.check("there is a copy of the old one", worlds.backups(world).size() == 2);
         client.check("and is in use all the time while it is converted", !free.get());
         client.check("and played where it was: " + root(), root().equals(world.folder()));
         leaveWorld();
@@ -243,6 +253,154 @@ public class WorldSyncTest implements FabricClientGameTest {
         Files.delete(file);
         client.check("and all of them when it can", waitFor(() -> ids().contains(id)));
         delete("Propio");
+    }
+
+    private void warns(World world, String id) throws IOException {
+        lastOpened(world, 5023, Map.of("create", "Create", "farmersdelight", "Farmer's Delight"));
+        int copies = worlds.backups(world).size();
+        openList();
+        select(id);
+        client.click("Play Selected World");
+        client.check("mods that are not here are said: " + texts(), client.screen().equals("WorldWarningScreen")
+                && texts().contains("Create, Farmer's Delight"));
+        client.context.takeScreenshot("world-warning-mods");
+        client.click("Cancel");
+        client.check("cancelling goes back to the list and frees the world",
+                client.screen().equals("SelectWorldScreen") && worlds.usedBy(world).isEmpty());
+
+        Path big = world.folder().resolve("big.bin");
+        try (RandomAccessFile file = new RandomAccessFile(big.toFile(), "rw")) {
+            file.setLength(4L << 30);
+        }
+        waitFor(() -> !ids().isEmpty());
+        select(id);
+        client.click("Play Selected World");
+        client.click("Back Up and Play");
+        client.check("the copy of a big one says how much is done: " + texts(), waitFor(() ->
+                texts().matches(".*Making a copy… [1-9][0-9]? %.*")));
+        client.context.takeScreenshot("world-warning-copying");
+        client.click("Cancel");
+        client.check("and can be cancelled", waitFor(() -> client.screen().equals("SelectWorldScreen"))
+                && worlds.usedBy(world).isEmpty() && worlds.backups(world).size() == copies);
+        Files.delete(big);
+
+        // Its copies cannot be made if their folder is a file.
+        Path backups = hub.root().resolve("backups/worlds").resolve(world.id());
+        Path aside = hub.root().resolve("aside");
+        Files.move(backups, aside);
+        Files.writeString(backups, "");
+        waitFor(() -> !ids().isEmpty());
+        select(id);
+        client.click("Play Selected World");
+        client.click("Back Up and Play");
+        client.check("if the copy fails, it is said: " + texts(), waitFor(() ->
+                client.find("Play Without Backup") != null) && texts().contains("could not be copied"));
+        client.context.takeScreenshot("world-warning-failed");
+        client.click("Play Without Backup");
+        waitForWorld();
+        client.check("and it can be played", root().equals(world.folder()));
+        client.check("and now it has been opened without those mods", waitFor(() ->
+                find(world).last().content().isEmpty()));
+        leaveWorld();
+        Files.delete(backups);
+        Files.move(aside, backups);
+        client.check("the copies that there were are still there", worlds.backups(world).size() == copies);
+
+        openList();
+        select(id);
+        client.click("Play Selected World");
+        waitForWorld();
+        client.check("there is no question if nothing changes", true);
+        leaveWorld();
+
+        Path level = world.folder().resolve("level.dat");
+        byte[] now = Files.readAllBytes(level);
+        change(level, 9999, "main");
+        openList();
+        select(id);
+        client.click("Play Selected World");
+        client.check("one of a newer version is dangerous: " + texts(), client.screen().equals("WorldWarningScreen")
+                && texts().contains("26.9") && texts().contains("older"));
+        client.press(InputConstants.KEY_ESCAPE);
+        client.check("escape cancels", client.screen().equals("SelectWorldScreen")
+                && worlds.usedBy(world).isEmpty());
+        change(level, 9999, "april");
+        openList();
+        client.check("one of another series is not opened", !entry(id).getLevelSummary().primaryActionActive());
+        Files.write(level, now);
+    }
+
+    private void lastOpened(World world, int dataVersion, Map<String, String> content) throws IOException {
+        worlds.opened(world, new World.Opened("other", "PvP", dataVersion, "26.3", content));
+    }
+
+    private static void change(Path level, int dataVersion, String series) throws IOException {
+        CompoundTag root = NbtIo.readCompressed(level, NbtAccounter.unlimitedHeap());
+        CompoundTag data = root.getCompoundOrEmpty("Data");
+        data.putInt("DataVersion", dataVersion);
+        CompoundTag version = data.getCompoundOrEmpty("Version");
+        version.putInt("Id", dataVersion);
+        version.putString("Name", "26.9");
+        version.putString("Series", series);
+        NbtIo.writeCompressed(root, level);
+    }
+
+    private void asksBeforeDeleting(World world, String id) throws IOException {
+        Path own = Files.createDirectories(saves.resolve("Propio"));
+        Files.copy(world.folder().resolve("level.dat"), own.resolve("level.dat"));
+        openList();
+        select("Propio");
+        client.click("Delete");
+        client.check("the question of the game is for the own ones", client.screen().equals("ConfirmScreen"));
+        client.click("Cancel");
+
+        waitFor(() -> ids().contains(id));
+        select(id);
+        client.click("Delete");
+        client.check("a shared one has its own: " + client.screen(), client.screen().equals("DeleteWorldScreen"));
+        client.context.takeScreenshot("world-delete");
+        client.click("Cancel");
+        client.check("which can be cancelled", waitFor(() -> ids().contains(id)));
+        select(id);
+        client.click("Delete");
+        client.click("Remove from This Minecraft");
+        client.check("removed from here, it is still shared", waitFor(() -> ids().equals(List.of("Propio")))
+                && find(world) != null && find(world).hiddenFrom().size() == 1);
+        worlds.setHidden(world, find(world).hiddenFrom().iterator().next(), false);
+        waitFor(() -> ids().contains(id));
+        select(id);
+        client.click("Delete");
+        client.click("Delete Everywhere");
+        client.check("deleted everywhere, it is in the trash", waitFor(() -> ids().equals(List.of("Propio")))
+                && find(world) == null
+                && worlds.deleted().stream().anyMatch(deleted -> deleted.id().equals(world.id())));
+
+        client.language("es_es");
+        World other = worlds.restore(worlds.deleted().stream().filter(deleted -> deleted.id().equals(world.id()))
+                .findFirst().orElseThrow());
+        lastOpened(other, 5023, Map.of("create", "Create"));
+        openList();
+        WorldSelectionList.WorldListEntry deleted = entry(id);
+        client.context.runOnClient(game -> deleted.deleteWorld());
+        client.context.waitTicks(2);
+        client.context.takeScreenshot("world-delete-es");
+        client.click("Cancelar");
+        waitFor(() -> ids().contains(id));
+        WorldSelectionList.WorldListEntry joined = entry(id);
+        client.context.runOnClient(game -> joined.joinWorld());
+        client.context.waitTicks(2);
+        client.check("everything is also in Spanish: " + texts(), texts().contains("Create")
+                && client.find("Copiar y jugar") != null);
+        client.context.takeScreenshot("world-warning-es");
+        client.click("Cancelar");
+        client.language("en_us");
+        delete("Propio");
+    }
+
+    /** All that the screen says. */
+    private String texts() {
+        return client.widgets().stream().map(widget -> widget.getMessage().getString())
+                .collect(Collectors.joining(" | "));
     }
 
     /** As Minecraft 1.20.1 saves it, with only what the game needs. */

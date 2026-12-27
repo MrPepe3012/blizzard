@@ -4,6 +4,7 @@ import dev.blizzard.Blizzard;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.InstanceRecord;
 import dev.blizzard.hub.Instances;
+import dev.blizzard.hub.Progress;
 import dev.blizzard.hub.World;
 import dev.blizzard.hub.WorldUse;
 import dev.blizzard.hub.Worlds;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -109,6 +111,44 @@ public final class SharedWorlds {
     /** Takes a shared world for this instance. */
     public static WorldUse use(Path folder) throws IOException {
         return worlds().use(world(folder), instance(hub()).map(instance -> instance.name).orElse("Minecraft"));
+    }
+
+    /** Stops showing a shared world in this instance. */
+    public static void hide(Path folder) throws IOException {
+        InstanceRecord instance = instance(hub()).orElseThrow(() -> new NoSuchFileException("This instance"));
+        worlds().setHidden(world(folder), instance.id, true);
+    }
+
+    /** The caller must be using it. */
+    static void backUp(World world, Progress progress) throws IOException {
+        worlds().backUp(world, progress);
+    }
+
+    /**
+     * Asks before a shared world changes because it is opened here.
+     *
+     * @param play   continues, with a copy made
+     * @param cancel must release the world
+     * @return whether there is something to ask
+     */
+    public static boolean warn(Path folder, Runnable play, Runnable cancel) {
+        if (!isShared(folder)) {
+            return false;
+        }
+        try {
+            World world = world(folder);
+            WorldChanges changes = WorldChanges.between(world,
+                    SharedConstants.getCurrentVersion().dataVersion().version(),
+                    namespace -> ModContent.mod(namespace).isPresent());
+            if (changes.isEmpty()) {
+                return false;
+            }
+            Minecraft.getInstance().gui.setScreen(new WorldWarningScreen(world, changes, play, cancel));
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Blizzard.LOGGER.warn("Could not see what will change in {}", folder, e);
+            return false;
+        }
     }
 
     /** Moves a shared world to the trash of Blizzard. Nobody may be using it, not even this instance. */

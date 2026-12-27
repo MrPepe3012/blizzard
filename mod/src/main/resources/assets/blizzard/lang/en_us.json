@@ -73,5 +73,21 @@
   "blizzard.options.load.done": "Options loaded",
   "blizzard.world.shared": "Shared",
   "blizzard.world.in_use": "In use in “%s”",
-  "blizzard.world.in_use.unknown": "In use in another instance"
+  "blizzard.world.in_use.unknown": "In use in another instance",
+  "blizzard.world.warning.title": "Opening “%s” here will change it",
+  "blizzard.world.warning.version": "It was saved with Minecraft %s, and it will be converted to %s.",
+  "blizzard.world.warning.newer": "It was saved with Minecraft %s, and this one is older: %s. It may be damaged, or not open at all.",
+  "blizzard.world.warning.unknown_version": "an old version",
+  "blizzard.world.warning.mods": "It has content from mods that are not here, and it will lose it: %s.",
+  "blizzard.world.warning.more_mods": "%s and %s more",
+  "blizzard.world.warning.copy": "Back Up and Play",
+  "blizzard.world.warning.play": "Play Without Backup",
+  "blizzard.world.warning.copying": "Making a copy… %s %%",
+  "blizzard.world.warning.cancelling": "Cancelling…",
+  "blizzard.world.warning.no_space": "It could not be copied: free %s MB in the disk of Blizzard.",
+  "blizzard.world.warning.failed": "It could not be copied. See the log of the game.",
+  "blizzard.world.delete.title": "“%s” is shared",
+  "blizzard.world.delete.message": "If you remove it from this Minecraft, it is still in the others, and you can show it again in the Blizzard app.\n\nIf you delete it everywhere, you can restore it in the Blizzard app for 30 days.",
+  "blizzard.world.delete.hide": "Remove from This Minecraft",
+  "blizzard.world.delete.everywhere": "Delete Everywhere"
 }
