@@ -7,6 +7,7 @@ import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.PacksModel;
 import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.ServersModel;
+import dev.blizzard.app.WorldsModel;
 import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
@@ -79,6 +80,7 @@ abstract class ViewTest {
     MainView everything(FoldersView section, Texts texts, FileWork files) {
         return new MainView(section, new OptionsView(new OptionsModel(hub, folders), texts, files),
                 new PacksView(new PacksModel(hub), texts, files),
+                new WorldsView(new WorldsModel(hub, folders, open::contains), texts, files),
                 new ServersView(new ServersModel(hub), texts, files),
                 new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
     }

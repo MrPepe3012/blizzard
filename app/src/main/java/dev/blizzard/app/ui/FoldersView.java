@@ -198,15 +198,35 @@ final class FoldersView extends Section implements FolderRow.Actions {
                         }, done -> { }), this::closeDialog)), e -> showMessage(texts.error(e), true));
     }
 
+    /** Does something that hides the shared worlds from a folder, but asks first if it sees any. */
+    private <T> void hidingWorlds(Folder folder, String text, Callable<T> action, Consumer<T> onDone) {
+        run(() -> {
+            int worlds = model.worlds(folder);
+            T result = worlds == 0 ? action.call() : null;
+            return (Runnable) () -> {
+                if (worlds == 0) {
+                    onDone.accept(result);
+                } else {
+                    open(new ConfirmDialog(texts, texts.get(text, folder.name()), texts.get("worlds.lost", worlds),
+                            texts.get(text + ".confirm"), () -> run(action, onDone), this::closeDialog));
+                }
+            };
+        }, Runnable::run);
+    }
+
     @Override
     public void toggle(Row row, boolean value) {
-        run(() -> model.setSynchronized(row.folder(), value), added -> askIfNeeded(added, row.folder()));
+        if (value) {
+            run(() -> model.setSynchronized(row.folder(), true), added -> askIfNeeded(added, row.folder()));
+        } else {
+            hidingWorlds(row.folder(), "turnOff", () -> model.setSynchronized(row.folder(), false), done -> { });
+        }
     }
 
     @Override
     public void remove(Row row) {
-        run(() -> model.remove(row.folder()), removed -> showMessage(texts.get(removed ? "removed" : "closeGame",
-                row.folder().name()), !removed));
+        hidingWorlds(row.folder(), "removing", () -> model.remove(row.folder()), removed -> showMessage(
+                texts.get(removed ? "removed" : "closeGame", row.folder().name()), !removed));
     }
 
     @Override

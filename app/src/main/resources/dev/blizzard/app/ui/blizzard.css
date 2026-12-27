@@ -18,7 +18,7 @@
     -fx-border-color: transparent transparent #2a323b transparent; }
 .footer { -fx-padding: 12 16 14 16; -fx-spacing: 6; -fx-border-color: #2a323b transparent transparent transparent; }
 .location { -fx-spacing: 10; -fx-alignment: center-left; }
-#empty { -fx-padding: 16; }
+#empty, #advice { -fx-padding: 16; }
 
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
 .scroll-bar { -fx-background-color: transparent; -fx-pref-width: 10; }
@@ -85,6 +85,13 @@
 .target:hover > .box, .target:focus-visible > .box { -fx-border-color: accent; }
 .target > .box > .mark { -fx-shape: "M0 0 H10 V10 H0 Z"; -fx-padding: 4; }
 .target:selected > .box > .mark { -fx-background-color: accent; }
+.group { -fx-padding: 4 0 0 0; -fx-text-fill: accent; }
+.radio-button.target > .radio { -fx-background-color: #0c1014; -fx-background-radius: 8; -fx-border-color: line;
+    -fx-border-radius: 8; -fx-padding: 3; }
+.radio-button.target:hover > .radio, .radio-button.target:focus-visible > .radio { -fx-border-color: accent; }
+.radio-button.target > .radio > .dot { -fx-background-radius: 4; -fx-background-insets: 0; -fx-padding: 4;
+    -fx-min-width: 8; -fx-min-height: 8; -fx-max-width: 8; -fx-max-height: 8; }
+.radio-button.target:selected > .radio > .dot { -fx-background-color: accent; }
 .differences { -fx-hgap: 12; -fx-vgap: 7; }
 .combo-box { -fx-background-color: #0c1014; -fx-background-radius: 0; -fx-border-color: line; }
 .combo-box:hover, .combo-box:focused, .combo-box:showing { -fx-border-color: accent; }

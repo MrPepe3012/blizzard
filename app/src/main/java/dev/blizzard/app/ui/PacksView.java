@@ -1,6 +1,6 @@
 package dev.blizzard.app.ui;
 
-import dev.blizzard.app.PackPicture;
+import dev.blizzard.app.Pictures;
 import dev.blizzard.app.PacksModel;
 import dev.blizzard.app.PacksModel.Item;
 import dev.blizzard.hub.Pack;
@@ -22,7 +22,7 @@ final class PacksView extends ListSection<Item> implements PackRow.Actions {
     private final PacksModel model;
     /** Copies may take long, and the rest can be used meanwhile. */
     private final FileWork copies = new FileWork();
-    private final Thumbnails<Pack> pictures = new Thumbnails<>(PackPicture::open);
+    private final Thumbnails<Pack> pictures = new Thumbnails<>(Pictures::open);
     private Future<?> adding = CompletableFuture.completedFuture(null);
 
     PacksView(PacksModel model, Texts texts, FileWork files) {

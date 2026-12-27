@@ -25,6 +25,7 @@ abstract class ListSection<T> extends Section {
     private final VBox rows = new VBox();
     private final ScrollPane list;
     private final Label empty = new Label();
+    private final Label advice = new Label();
     private final Label notice = new Label();
     private final Button undo = new Button();
     private List<T> shown = List.of();
@@ -53,8 +54,14 @@ abstract class ListSection<T> extends Section {
         empty.setText(texts.get(name + ".empty"));
         empty.managedProperty().bind(empty.visibleProperty());
         empty.setVisible(false);
+        advice.setId("advice");
+        advice.getStyleClass().add("dim");
+        advice.setWrapText(true);
+        advice.setMinHeight(USE_PREF_SIZE);
+        advice.managedProperty().bind(advice.visibleProperty());
+        advice.visibleProperty().bind(advice.textProperty().isNotEmpty());
         rows.getStyleClass().add("instances");
-        list = new ScrollPane(new VBox(empty, rows));
+        list = new ScrollPane(new VBox(empty, advice, rows));
         list.setFitToWidth(true);
         list.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         list.setFocusTraversable(false);
@@ -77,6 +84,16 @@ abstract class ListSection<T> extends Section {
     abstract List<T> read() throws Exception;
 
     abstract ListRow<T> createRow();
+
+    /** What the user should know about the whole list, or empty. */
+    String advice(List<T> items) {
+        return "";
+    }
+
+    /** What is said about an error. */
+    String problem(Exception e) {
+        return e instanceof NoSuchFileException ? texts.get(name + ".gone") : texts.error(e);
+    }
 
     /** Two things with the same key are the same one, whatever else has changed. */
     abstract Object key(T item);
@@ -102,6 +119,7 @@ abstract class ListSection<T> extends Section {
             showNotice("", false);
         }
         empty.setVisible(items.isEmpty());
+        advice.setText(advice(items));
         if (items.equals(shown)) {
             return;
         }
@@ -185,15 +203,13 @@ abstract class ListSection<T> extends Section {
     final <R> void runAnyway(Callable<R> action, Consumer<R> onDone) {
         working = true;
         showNotice("", false);
-        files.run(action, onDone, e -> showNotice(
-                e instanceof NoSuchFileException ? texts.get(name + ".gone") : texts.error(e), true));
+        files.run(action, onDone, e -> showNotice(problem(e), true));
         files.run(this::read, this::show, e -> {
             working = false;
             showNotice(texts.error(e), true);
             unreadable = true;
         });
     }
-
 
     /** The row that has the focus, for when a dialog is closed. */
     final Runnable closer() {

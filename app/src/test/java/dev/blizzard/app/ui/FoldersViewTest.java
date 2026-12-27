@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.blizzard.app.TestWorlds;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Progress;
 import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
+import dev.blizzard.hub.Worlds;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -166,6 +169,39 @@ class FoldersViewTest extends ViewTest {
         assertEquals("Guardado. Las carpetas activadas usarán «De Pruebas».", text("message"));
         assertEquals("De Pruebas", new StateStore(hub).latestSave().orElseThrow().name());
         assertEquals("PvP 26.3|26.3 · Fabric|Al día|Con el mod", row(1));
+    }
+
+    /** Those of a folder without the mod, or without any worlds, are as before. */
+    @Test
+    void warnsAboutWorlds() throws Exception {
+        samples();
+        Path pvp = gameDir("PvP 26.3");
+        folders.synchronize();
+        new Worlds(hub).share(TestWorlds.create(pvp, "Casa", 1, 10), Progress.NONE);
+        show("es");
+        toggle(0);
+        assertNull(onScreen(() -> view.lookup("#dialog")));
+        assertTrue(row(0).contains("No sincroniza"), row(0));
+
+        toggle(1);
+        assertEquals("¿Apagar «PvP 26.3»?|Dejará de ver 1 mundo compartido, que sigue en Blizzard. Si lo quiere en esta "
+                + "carpeta, use antes Devolver en Mundos.|Cancelar|Apagar",
+                onScreen(() -> String.join("|", texts(find("dialog")))));
+        screenshot("folders-worlds-es");
+        press("cancel");
+        assertTrue(onScreen(() -> ((CheckBox) node(1).lookup(".check-box")).isSelected()));
+        assertTrue(folders.read().get(1).isSynchronized());
+        toggle(1);
+        press("confirm");
+        assertFalse(folders.read().get(1).isSynchronized());
+        toggle(1);
+        assertNull(onScreen(() -> view.lookup("#dialog")));
+
+        press(1, ".remove");
+        assertEquals("¿Quitar «PvP 26.3»?", onScreen(() -> texts(find("dialog")).getFirst()));
+        press("confirm");
+        assertEquals(2, folders.read().size());
+        assertEquals(1, new Worlds(hub).list().size());
     }
 
     @Test

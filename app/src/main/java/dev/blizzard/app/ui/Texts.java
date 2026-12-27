@@ -1,5 +1,6 @@
 package dev.blizzard.app.ui;
 
+import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.options.KeyNames;
 import dev.blizzard.app.options.OptionCatalog;
 import dev.blizzard.app.options.Setting;
@@ -13,6 +14,8 @@ import java.time.format.FormatStyle;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** The texts of the app: in Spanish if the system is, else in English. */
 final class Texts {
@@ -58,6 +61,12 @@ final class Texts {
         return time.format(instant);
     }
 
+    /** Such as "26.3 · Fabric", or empty if it is unknown. */
+    static String version(FoldersModel.Folder folder) {
+        return folder.version().map(version -> Stream.of(version.minecraft(), version.loader())
+                .filter(text -> !text.isEmpty()).collect(Collectors.joining(" · "))).orElse("");
+    }
+
     LocalDate today() {
         return today.get();
     }
@@ -78,6 +87,10 @@ final class Texts {
         if (size >= 1000) {
             size /= 1024;
             unit = "MB";
+        }
+        if (size >= 1000) {
+            size /= 1024;
+            unit = "GB";
         }
         return String.format(locale, size < 10 ? "%.1f %s" : "%.0f %s", size, unit);
     }

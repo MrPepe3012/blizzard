@@ -42,8 +42,8 @@ public final class Worlds {
     private static final String LOCK = ".in-use";
     private static final String TEMP = ".tmp";
     private static final int SHORT_ID = 8;
-    /** Who is using a world while it is moved. */
-    private static final String PROGRAM = "Blizzard";
+    /** Who is using a world while it is moved or copied outside the game. */
+    public static final String PROGRAM = "Blizzard";
 
     private final HubFolder hub;
     private final WorldFiles files;
@@ -128,6 +128,21 @@ public final class Worlds {
         } catch (IOException e) {
             return Long.MIN_VALUE;
         }
+    }
+
+    /** Whether the game would list a folder as a world. */
+    public static boolean isWorld(Path folder) {
+        return WorldFiles.LEVEL.stream().anyMatch(level -> Files.isRegularFile(folder.resolve(level)));
+    }
+
+    /** The size of a world of an instance. Fails with {@link HasLinks} if it cannot be shared because of them. */
+    public long size(Path world) throws IOException {
+        return files.size(world);
+    }
+
+    /** The space that a shared world takes. */
+    public long size(World world) throws IOException {
+        return files.measure(world.folder());
     }
 
     /** The worlds that an instance sees. Its game needs the mod. */
@@ -233,7 +248,7 @@ public final class Worlds {
      */
     public World share(Path world, Progress progress) throws IOException {
         long size = files.size(world);
-        if (WorldFiles.LEVEL.stream().noneMatch(level -> Files.isRegularFile(world.resolve(level)))) {
+        if (!isWorld(world)) {
             throw new IOException("Not a world: " + world);
         }
         Files.createDirectories(hub.worlds());

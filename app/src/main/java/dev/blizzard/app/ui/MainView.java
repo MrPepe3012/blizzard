@@ -26,8 +26,8 @@ final class MainView extends BorderPane {
     private final ToggleGroup sections = new ToggleGroup();
     private boolean bringing;
 
-    MainView(FoldersView folders, OptionsView options, PacksView packs, ServersView servers,
-            ScreenshotsView images, FoldersModel model, Texts texts, FileWork files) {
+    MainView(FoldersView folders, OptionsView options, PacksView packs, WorldsView worlds,
+            ServersView servers, ScreenshotsView images, FoldersModel model, Texts texts, FileWork files) {
         this.model = model;
         this.files = files;
         this.texts = texts;
@@ -37,6 +37,7 @@ final class MainView extends BorderPane {
         sidebar.getChildren().addAll(title, section("nav-folders", texts.get("title"), folders),
                 section("nav-options", texts.get("options.title"), options),
                 section("nav-packs", texts.get("packs.nav"), packs),
+                section("nav-worlds", texts.get("worlds.title"), worlds),
                 section("nav-servers", texts.get("servers.title"), servers),
                 section("nav-screenshots", texts.get("screenshots.title"), images));
         sidebar.getStyleClass().add("sidebar");

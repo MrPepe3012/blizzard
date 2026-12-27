@@ -92,8 +92,7 @@ final class FolderRow extends HBox {
         this.row = row;
         String folder = row.folder().name();
         name.setText(folder);
-        version.setText(row.folder().version().map(version -> Stream.of(version.minecraft(), version.loader())
-                .filter(text -> !text.isEmpty()).collect(Collectors.joining(" · "))).orElse(""));
+        version.setText(Texts.version(row.folder()));
         path.setText(row.folder().gameDir().toString());
         boolean hasMod = row.mod() == ModState.INSTALLED;
         status.setText(switch (row.status()) {

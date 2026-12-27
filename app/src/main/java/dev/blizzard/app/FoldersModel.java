@@ -16,6 +16,7 @@ import dev.blizzard.hub.Servers;
 import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
 import dev.blizzard.hub.SyncChoices;
+import dev.blizzard.hub.Worlds;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -106,6 +107,7 @@ public final class FoldersModel {
     private final Screenshots screenshots;
     private final Map<String, String> screenshotErrors = new ConcurrentHashMap<>();
     private final Packs packs;
+    private final Worlds worlds;
     private final Map<String, String> packErrors = new ConcurrentHashMap<>();
 
     /** {@code isOpen} tells whether the game of a folder is open. */
@@ -117,6 +119,7 @@ public final class FoldersModel {
         this.servers = new Servers(hub);
         this.screenshots = new Screenshots(hub);
         this.packs = new Packs(hub);
+        this.worlds = new Worlds(hub);
         this.installer = installer;
         this.isOpen = isOpen;
     }
@@ -270,6 +273,18 @@ public final class FoldersModel {
     private InstanceRecord record(Folder folder) throws IOException {
         return instances.list().stream().filter(record -> record.id.equals(folder.id())).findFirst()
                 .orElseThrow(() -> new IOException("It is no longer in the list: " + folder.gameDir()));
+    }
+
+    /** How many shared worlds the game of a folder shows. */
+    public int worlds(Folder folder) throws IOException {
+        if (!Files.isDirectory(folder.gameDir()) || installer.installed(folder.gameDir()).isEmpty()) {
+            return 0;
+        }
+        try {
+            return worlds.visibleTo(record(folder)).size();
+        } catch (SyncChoices.Damaged e) {
+            return 0;
+        }
     }
 
     /** Installs the mod although other versions use the same folder. */

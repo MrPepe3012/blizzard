@@ -6,6 +6,7 @@ import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.PacksModel;
 import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.ServersModel;
+import dev.blizzard.app.WorldsModel;
 import dev.blizzard.app.background.Autostart;
 import dev.blizzard.app.background.SingleWindow;
 import dev.blizzard.app.background.Tray;
@@ -65,10 +66,13 @@ public final class App extends Application {
         }
         settings = new AppSettings(hub.root().resolve("app.json"));
         prism = new PrismCleanup(hub, System.getenv(), system, home);
-        FoldersModel folders = new FoldersModel(hub, new ModInstaller(MODS), new OpenGames());
+        OpenGames games = new OpenGames();
+        FoldersModel folders = new FoldersModel(hub, new ModInstaller(MODS), games);
+        WorldsModel worlds = new WorldsModel(hub, folders, games);
         view = new MainView(new FoldersView(folders, texts, files),
                 new OptionsView(new OptionsModel(hub, folders), texts, files),
                 new PacksView(new PacksModel(hub), texts, files),
+                new WorldsView(worlds, texts, files),
                 new ServersView(new ServersModel(hub), texts, files),
                 new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
         if (PROGRAM != null && system.startsWith("Windows")) {
@@ -105,6 +109,7 @@ public final class App extends Application {
             new ScreenshotsModel(hub).emptyTrash();
             new ServersModel(hub).emptyTrash();
             new PacksModel(hub).emptyTrash();
+            worlds.emptyTrash();
             return null;
         }, done -> { }, e -> { });
         reading = view.refresh();

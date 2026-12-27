@@ -5,18 +5,19 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** The picture inside a resource pack. */
-public final class PackPicture {
+/** The pictures of resource packs and worlds. */
+public final class Pictures {
     /** Usual ones have 64 or 128 pixels. Others could fill the memory. */
     private static final int MAX_SIDE = 2048;
     private static final int MAX_LENGTH = 8 << 20;
     private static final long PNG = 0x89504E470D0A1A0AL;
     private static final int SIDES = 16;
 
-    private PackPicture() {
+    private Pictures() {
     }
 
     /** Fails if it has none, or if it cannot be used. */
@@ -27,17 +28,27 @@ public final class PackPicture {
             if (entry == null) {
                 throw new IOException("Without a picture: " + pack.name());
             }
-            byte[] content;
             try (InputStream picture = zip.getInputStream(entry)) {
-                content = picture.readNBytes(MAX_LENGTH + 1);
+                return check(picture, pack.name());
             }
-            ByteBuffer header = ByteBuffer.wrap(content);
-            if (content.length > MAX_LENGTH || content.length < SIDES + 2 * Integer.BYTES || header.getLong() != PNG
-                    || !isUsual(header.getInt(SIDES)) || !isUsual(header.getInt(SIDES + Integer.BYTES))) {
-                throw new IOException("Not a usual picture: " + pack.name());
-            }
-            return new ByteArrayInputStream(content);
         }
+    }
+
+    /** That of a world, in the same way. */
+    public static InputStream open(WorldsModel.Icon icon) throws IOException {
+        try (InputStream picture = Files.newInputStream(icon.file())) {
+            return check(picture, icon.file().toString());
+        }
+    }
+
+    private static InputStream check(InputStream picture, String name) throws IOException {
+        byte[] content = picture.readNBytes(MAX_LENGTH + 1);
+        ByteBuffer header = ByteBuffer.wrap(content);
+        if (content.length > MAX_LENGTH || content.length < SIDES + 2 * Integer.BYTES || header.getLong() != PNG
+                || !isUsual(header.getInt(SIDES)) || !isUsual(header.getInt(SIDES + Integer.BYTES))) {
+            throw new IOException("Not a usual picture: " + name);
+        }
+        return new ByteArrayInputStream(content);
     }
 
     private static boolean isUsual(int side) {
