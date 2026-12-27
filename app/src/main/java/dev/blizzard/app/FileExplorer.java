@@ -11,8 +11,9 @@ final class FileExplorer {
 
     static void show(Path file) throws IOException {
         if (System.getProperty("os.name").startsWith("Windows")) {
-            // Java cannot select the file there. The quotes are needed for paths with commas.
-            new ProcessBuilder("explorer.exe", "/select,", "\"" + file.toAbsolutePath() + "\"").start();
+            // Java cannot select the file there. The quotes are needed for paths with commas, and with short names,
+            // such as "RUNNER~1", the folder is opened but the file is not selected.
+            new ProcessBuilder("explorer.exe", "/select,", "\"" + file.toRealPath() + "\"").start();
         } else if (Desktop.isDesktopSupported()) {
             Desktop desktop = Desktop.getDesktop();
             if (desktop.isSupported(Desktop.Action.BROWSE_FILE_DIR)) {
