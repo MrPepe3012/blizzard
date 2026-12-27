@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -376,13 +378,13 @@ class FoldersModelTest {
         open.addAll(List.of(one, other));
         takeScreenshot(one, "a.png");
         takeScreenshot(other, "a.png");
-        assertFalse(model.collectScreenshots());
+        assertFalse(model.bringFiles());
         assertEquals(List.of("PvP/a.png", "Survival/a.png"), screenshots());
         for (int i = 0; i < 60; i++) {
             takeScreenshot(one, i + ".png");
         }
-        assertTrue(model.collectScreenshots());
-        assertFalse(model.collectScreenshots());
+        assertTrue(model.bringFiles());
+        assertFalse(model.bringFiles());
         assertEquals(62, screenshots().size());
     }
 
@@ -392,10 +394,10 @@ class FoldersModelTest {
         model.add(folder);
         model.setSynchronized(row("PvP").folder(), false);
         takeScreenshot(folder, "a.png");
-        model.collectScreenshots();
+        model.bringFiles();
         assertEquals(List.of(), screenshots());
         model.setSynchronized(row("PvP").folder(), true);
-        model.collectScreenshots();
+        model.bringFiles();
         assertEquals(List.of("PvP/a.png"), screenshots());
     }
 
@@ -406,16 +408,16 @@ class FoldersModelTest {
         save("Mis controles", "0.5");
         takeScreenshot(folder, "a.png");
         Path inTheWay = Files.writeString(hub.root().resolve("screenshots"), "x");
-        model.collectScreenshots();
+        model.bringFiles();
         model.synchronize();
         assertTrue(options(folder).contains("fov:0.5"));
         assertFalse(row("PvP").error().isEmpty());
         model.setSynchronized(row("PvP").folder(), false);
-        model.collectScreenshots();
+        model.bringFiles();
         assertEquals("", row("PvP").error());
         model.setSynchronized(row("PvP").folder(), true);
         Files.delete(inTheWay);
-        model.collectScreenshots();
+        model.bringFiles();
         assertEquals("", row("PvP").error());
         assertEquals(List.of("PvP/a.png"), screenshots());
     }
@@ -487,6 +489,97 @@ class FoldersModelTest {
         model.synchronize();
         assertEquals("", model.read().get(0).error());
         assertEquals(List.of("a.example"), servers(one));
+    }
+
+    private static Path pack(Path folder, String name) throws IOException {
+        Path file = Files.createDirectories(folder.resolve("resourcepacks")).resolve(name);
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("pack.mcmeta"));
+            zip.write(name.getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
+    }
+
+    private static List<String> packs(Path folder) throws IOException {
+        if (!Files.exists(folder.resolve("resourcepacks"))) {
+            return List.of();
+        }
+        try (var files = Files.list(folder.resolve("resourcepacks"))) {
+            return files.map(file -> file.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    @Test
+    void sharesThePacks() throws IOException {
+        Path one = fabric("PvP");
+        Path other = old("Survival");
+        model.add(one);
+        model.add(other);
+        open.add(one);
+        Path a = pack(one, "A.zip");
+        pack(other, "B.zip");
+        model.bringFiles();
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip"), packs(one));
+        assertEquals(List.of("A.zip", "B.zip"), packs(other));
+
+        // Its game may be using it.
+        Files.delete(other.resolve("resourcepacks/A.zip"));
+        model.bringFiles();
+        assertEquals(List.of("B.zip"), packs(other));
+        assertTrue(Files.exists(a));
+        open.clear();
+        model.bringFiles();
+        assertFalse(Files.exists(a));
+    }
+
+    @Test
+    void aFolderThatIsOffKeepsItsPacks() throws IOException {
+        Path one = fabric("PvP");
+        Path other = old("Survival");
+        model.add(one);
+        model.add(other);
+        pack(one, "A.zip");
+        pack(one, "B.zip");
+        model.bringFiles();
+        Folder folder = model.find(other).orElseThrow();
+        model.setSynchronized(folder, false);
+        pack(other, "C.zip");
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip"), packs(one));
+        // Nothing that is done meanwhile is deleted when it is on again, nor when it is added again.
+        Files.delete(other.resolve("resourcepacks/A.zip"));
+        model.setSynchronized(folder, true);
+        model.bringFiles();
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(one));
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(other));
+        assertTrue(model.remove(folder));
+        Files.delete(other.resolve("resourcepacks/A.zip"));
+        model.bringFiles();
+        model.add(other);
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(one));
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(other));
+    }
+
+    @Test
+    void aFailureWithPacksDoesNotStopTheRest() throws IOException {
+        Path one = fabric("PvP");
+        Path other = fabric("Survival");
+        model.add(one);
+        model.add(other);
+        // The folder of Blizzard cannot be used.
+        Path inTheWay = Files.writeString(hub.root().resolve("resourcepacks"), "x");
+        pack(one, "A.zip");
+        takeScreenshot(one, "a.png");
+        model.bringFiles();
+        assertEquals(List.of("PvP/a.png"), screenshots());
+        assertFalse(row("PvP").error().isEmpty());
+        Files.delete(inTheWay);
+        model.bringFiles();
+        assertEquals("", row("PvP").error());
+        assertEquals(List.of("A.zip"), packs(other));
     }
 
     @Test

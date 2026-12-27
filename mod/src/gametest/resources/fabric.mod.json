@@ -6,7 +6,7 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": ["dev.blizzard.test.OptionsStatesTest", "dev.blizzard.test.PendingLoadsTest",
-      "dev.blizzard.test.ServerSyncTest"]
+      "dev.blizzard.test.ServerSyncTest", "dev.blizzard.test.PackSyncTest"]
   },
   "depends": { "blizzard": "*" }
 }

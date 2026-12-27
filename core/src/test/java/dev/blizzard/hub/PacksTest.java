@@ -448,6 +448,34 @@ class PacksTest {
         assertTrue(leftovers().isEmpty(), leftovers().toString());
     }
 
+    /** A large pack may take a minute to reach another disk, and everything else has to go on. */
+    @Test
+    void doesNotLockWhileItCopies() throws IOException {
+        boolean[] free = {false};
+        packs = new Packs(hub, (source, target) -> {
+            throw new FileSystemException("another disk");
+        }, (source, target) -> {
+            Thread other = new Thread(() -> {
+                try {
+                    free[0] = hub.locked(() -> true);
+                } catch (IOException e) {
+                    free[0] = false;
+                }
+            });
+            other.start();
+            try {
+                other.join(2000);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            Screenshots.copy(source, target);
+        });
+        put(pvp, "A.zip", "1");
+        syncAll();
+        assertTrue(free[0]);
+        settled("A=1");
+    }
+
     private List<Path> leftovers() throws IOException {
         try (Stream<Path> files = Files.walk(temp)) {
             return files.filter(file -> file.toString().endsWith(".tmp")).toList();

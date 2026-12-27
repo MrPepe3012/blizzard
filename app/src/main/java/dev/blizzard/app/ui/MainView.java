@@ -20,11 +20,11 @@ final class MainView extends BorderPane {
     private final FoldersModel model;
     private final FileWork files;
     /** Copies from another disk take long, and nothing else should wait for them. */
-    private final FileWork screenshots = new FileWork();
+    private final FileWork others = new FileWork();
     private final Texts texts;
     private final VBox sidebar = new VBox();
     private final ToggleGroup sections = new ToggleGroup();
-    private boolean collecting;
+    private boolean bringing;
 
     MainView(FoldersView folders, OptionsView options, ServersView servers, ScreenshotsView images,
             FoldersModel model, Texts texts, FileWork files) {
@@ -108,14 +108,14 @@ final class MainView extends BorderPane {
             model.synchronize();
             return null;
         }, done -> { }, e -> { });
-        if (!collecting) {
-            collecting = true;
-            screenshots.run(() -> {
-                while (model.collectScreenshots()) {
+        if (!bringing) {
+            bringing = true;
+            others.run(() -> {
+                while (model.bringFiles()) {
                     // The rest.
                 }
                 return null;
-            }, done -> collecting = false, e -> collecting = false);
+            }, done -> bringing = false, e -> bringing = false);
         }
         return synchronizing;
     }

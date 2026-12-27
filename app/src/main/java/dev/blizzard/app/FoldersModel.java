@@ -9,6 +9,7 @@ import dev.blizzard.hub.InstanceRecord;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsFile;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Packs;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.Servers;
@@ -98,6 +99,8 @@ public final class FoldersModel {
     private final Map<String, String> serverErrors = new HashMap<>();
     private final Screenshots screenshots;
     private final Map<String, String> screenshotErrors = new ConcurrentHashMap<>();
+    private final Packs packs;
+    private final Map<String, String> packErrors = new ConcurrentHashMap<>();
 
     /** {@code isOpen} tells whether the game of a folder is open. */
     public FoldersModel(HubFolder hub, ModInstaller installer, Predicate<Path> isOpen) {
@@ -106,6 +109,7 @@ public final class FoldersModel {
         this.states = new StateStore(hub);
         this.servers = new Servers(hub);
         this.screenshots = new Screenshots(hub);
+        this.packs = new Packs(hub);
         this.installer = installer;
         this.isOpen = isOpen;
     }
@@ -124,7 +128,7 @@ public final class FoldersModel {
         boolean on = record.loadOnStart;
         List<GameVersion> versions = reader.versions(gameDir);
         Folder folder = new Folder(record.id, gameDir, record.name, versions.stream().findFirst());
-        String error = Stream.of(errors, serverErrors, screenshotErrors).map(map -> map.get(record.id))
+        String error = Stream.of(errors, serverErrors, screenshotErrors, packErrors).map(map -> map.get(record.id))
                 .filter(Objects::nonNull).findFirst().orElse("");
         if (!Files.isDirectory(gameDir)) {
             return new Row(folder, on, Status.MISSING, "", false, ModState.UNKNOWN, false, error);
@@ -252,10 +256,12 @@ public final class FoldersModel {
         }
         InstanceRecord record = record(folder);
         servers.forget(record);
+        packs.forget(record);
         instances.remove(record);
         errors.remove(folder.id());
         serverErrors.remove(folder.id());
         screenshotErrors.remove(folder.id());
+        packErrors.remove(folder.id());
         return true;
     }
 
@@ -318,26 +324,36 @@ public final class FoldersModel {
     }
 
     /**
-     * Brings the new screenshots of the synchronized folders. It may take long, so it can run at the same time as
+     * Brings the new screenshots and resource packs of the synchronized folders, and shares the packs. It may take long, so it can run at the same time as
      * everything else, but only once.
      *
      * @return whether there are more
      */
-    public boolean collectScreenshots() throws IOException {
+    public boolean bringFiles() throws IOException {
         boolean more = false;
         for (InstanceRecord record : instances.list()) {
-            if (!record.loadOnStart) {
-                screenshotErrors.remove(record.id);
-                continue;
-            }
-            try {
-                more |= screenshots.collect(record);
-                screenshotErrors.remove(record.id);
-            } catch (IOException | RuntimeException e) {
-                screenshotErrors.put(record.id, describe(e));
-            }
+            more |= bring(record, screenshotErrors, () -> record.loadOnStart && screenshots.collect(record));
+            more |= bring(record, packErrors, () -> {
+                if (!record.loadOnStart) {
+                    packs.forget(record);
+                    return false;
+                }
+                return packs.sync(record, () -> isOpen.test(Path.of(record.path)));
+            });
         }
         return more;
+    }
+
+    /** Returns whether there are more. If it fails, they can wait for the next time. */
+    private static boolean bring(InstanceRecord record, Map<String, String> errors, HubFolder.Action<Boolean> action) {
+        try {
+            boolean more = action.run();
+            errors.remove(record.id);
+            return more;
+        } catch (IOException | RuntimeException e) {
+            errors.put(record.id, describe(e));
+            return false;
+        }
     }
 
     private static String describe(Exception e) {
