@@ -270,8 +270,9 @@ public class WorldsModel {
         explorer.show(Files.exists(level) ? level : world.folder());
     }
 
-    /** Deletes for good those that were deleted a month ago. */
+    /** Deletes for good those that were deleted a month ago, and what was left if the program was stopped. */
     public final void emptyTrash() throws IOException {
+        worlds.cleanUp();
         worlds.emptyTrash(Instant.now().minus(IN_THE_TRASH));
     }
 }

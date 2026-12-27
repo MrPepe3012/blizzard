@@ -267,6 +267,7 @@ public final class Worlds {
             throw new IOException("Not a world: " + world);
         }
         Files.createDirectories(hub.worlds());
+        cleanUp();
         String id = newId();
         try (WorldUse use = WorldUse.take(world.getFileName().toString(), lock(id), PROGRAM)) {
             boolean sameDisk = Files.getFileStore(world).equals(Files.getFileStore(hub.worlds()));
@@ -274,10 +275,10 @@ public final class Worlds {
                 files.needSpace(hub.worlds(), 2 * size);
             }
             try {
+                backups.begin(id);
                 try (WorldFiles.AutoLock session = files.lockSession(world)) {
                     backups.make(world, id, (done, total) -> progress.at(done, sameDisk ? total : 2 * total));
                 }
-                cleanTemps();
                 if (!hub.locked(() -> moveIn(world, id))) {
                     files.needSpace(hub.worlds(), size);
                     copyIn(world, id, sameDisk ? progress : (done, total) -> progress.at(total + done, 2 * total));
@@ -286,12 +287,14 @@ public final class Worlds {
                 if (!Files.exists(hub.worlds().resolve(id))) {
                     try {
                         backups.forget(id);
+                        backups.finish(id);
                     } catch (IOException other) {
                         e.addSuppressed(other);
                     }
                 }
                 throw e;
             }
+            tryTo(() -> backups.finish(id));
         }
         return find(id).orElseThrow(() -> new NoSuchFileException(hub.worlds().resolve(id).toString()));
     }
@@ -428,6 +431,26 @@ public final class Worlds {
                     }
                 });
             }
+        }
+    }
+
+    /** Deletes what is of no use because the program was stopped halfway. */
+    public void cleanUp() throws IOException {
+        if (!Files.isDirectory(hub.worlds())) {
+            return;
+        }
+        cleanTemps();
+        for (String id : backups.unfinished()) {
+            tryTo(() -> {
+                if (!isId(id) || WorldUse.owner(lock(id)).isPresent()) {
+                    return;
+                }
+                if (find(id).isEmpty() && !Files.exists(hub.deletedWorlds().resolve(id))) {
+                    // The world never left its instance.
+                    backups.forget(id);
+                }
+                backups.finish(id);
+            });
         }
     }
 

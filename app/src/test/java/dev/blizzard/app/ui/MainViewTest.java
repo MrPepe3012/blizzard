@@ -9,13 +9,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.blizzard.app.AppSettings;
 import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.TestImages;
+import dev.blizzard.app.TestWorlds;
 import dev.blizzard.app.background.TestAutostart;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.ToggleButton;
 import org.junit.jupiter.api.Test;
 
 class MainViewTest extends ViewTest {
@@ -89,6 +94,55 @@ class MainViewTest extends ViewTest {
             assertTrue(System.nanoTime() < end, "the last one is not collected");
             update();
         }
+    }
+
+    /** From any section, and also if the window was hidden. */
+    @Test
+    void doesNotCloseWhileAWorldIsCopied() throws Exception {
+        added("PvP", "26.3", FABRIC, "version:5023\n");
+        folders.synchronize();
+        TestWorlds.create(gameDir("PvP"), "Arena", 1_700_000_000_000L, 1000);
+        show("es");
+        press("nav-worlds");
+        press("add");
+        onScreen(() -> {
+            ((ButtonBase) find("dialog").lookup(".target")).fire();
+            return null;
+        });
+        AtomicInteger closed = new AtomicInteger();
+        hub.locked(() -> {
+            try {
+                // It cannot end until this does.
+                onScreen(() -> {
+                    ((ButtonBase) find("confirm")).fire();
+                    ((ButtonBase) find("nav-folders")).fire();
+                    main.quit(closed::incrementAndGet);
+                    return null;
+                });
+                settle();
+                assertEquals(0, closed.get());
+                assertTrue(onScreen(() -> find("dialog").lookupAll(".title").stream()
+                        .anyMatch(title -> ((Labeled) title).getText().equals("Aún se están copiando mundos"))));
+                assertTrue(onScreen(() -> ((ToggleButton) find("nav-worlds")).isSelected()));
+                onScreen(() -> {
+                    ((ButtonBase) find("confirm")).fire();
+                    return null;
+                });
+                assertEquals(0, closed.get());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return null;
+        });
+        for (int i = 0; i < 200 && closed.get() == 0; i++) {
+            Thread.sleep(50);
+        }
+        assertEquals(1, closed.get());
+        onScreen(() -> {
+            main.quit(closed::incrementAndGet);
+            return null;
+        });
+        assertEquals(2, closed.get());
     }
 
     @Test

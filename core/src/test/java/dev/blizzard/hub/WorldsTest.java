@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -435,6 +436,73 @@ class WorldsTest {
         // Nothing that was left takes space forever.
         worlds.giveBack(worlds.share(save("PvP", "Último"), Progress.NONE), temp.resolve("Otra"), Progress.NONE);
         assertEquals(List.of(), leftovers());
+    }
+
+    /** The next time that the program starts. */
+    @Test
+    void sharingThatWasStoppedLeavesNoCopies() throws IOException {
+        for (boolean otherDisk : new boolean[] {false, true}) {
+            boolean done = false;
+            for (int cut = 1; !done; cut++) {
+                Path world = save("PvP", "Mundo " + otherDisk + cut);
+                try {
+                    new Worlds(new HubFolder(root), new CutShort(cut, otherDisk)).share(world, Progress.NONE);
+                    done = true;
+                } catch (CutShort.Cut e) {
+                    // The power was cut.
+                }
+                worlds.cleanUp();
+                assertEquals(List.of(), hidden(root.resolve("worlds"), ".tmp"));
+                Set<String> copied = names(root.resolve("backups/worlds"));
+                assertEquals(worlds.list().stream().map(World::id).collect(Collectors.toSet()), copied);
+                for (World shared : worlds.list()) {
+                    assertEquals(1, worlds.backups(shared).size());
+                    // Those of a deleted world are for when it is restored.
+                    worlds.delete(shared);
+                    worlds.cleanUp();
+                    assertEquals(1, worlds.backups(shared).size());
+                    worlds.emptyTrash(Instant.now().plusSeconds(60));
+                }
+            }
+        }
+    }
+
+    /** It is another program that is still doing it. */
+    @Test
+    void whatIsBeingSharedIsNotCleaned() throws IOException {
+        World world = worlds.share(save("PvP", "Mundo"), (done, total) -> {
+            new Worlds(new HubFolder(root)).cleanUp();
+            assertEquals(1, folders(root.resolve("backups/worlds")).size());
+        });
+        assertEquals(1, worlds.backups(world).size());
+    }
+
+    /** They stay for the user, who was told where they are. */
+    @Test
+    void copiesOfAWorldThatWasGivenBackAreNotCleaned() throws IOException {
+        World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        Files.createDirectories(temp.resolve("Otra"));
+        Files.writeString(temp.resolve("Otra/backups"), "");
+        worlds.giveBack(world, temp.resolve("Otra"), Progress.NONE);
+        worlds.cleanUp();
+        assertEquals(1, worlds.backups(world).size());
+    }
+
+    private static Set<String> names(Path folder) throws IOException {
+        if (!Files.isDirectory(folder)) {
+            return Set.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.map(file -> file.getFileName().toString()).collect(Collectors.toSet());
+        }
+    }
+
+    private static List<String> folders(Path folder) throws IOException {
+        return names(folder).stream().filter(name -> !name.startsWith(".")).toList();
+    }
+
+    private static List<String> hidden(Path folder, String end) throws IOException {
+        return names(folder).stream().filter(name -> name.endsWith(end)).toList();
     }
 
     /** Whether the player can see a whole world with a name. */

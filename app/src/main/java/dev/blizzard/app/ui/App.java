@@ -93,7 +93,12 @@ public final class App extends Application {
         stage.setMinHeight(420);
         stage.setOnCloseRequest(event -> {
             event.consume();
-            view.leave(this::close);
+            if (trayShown) {
+                view.leave(this::close);
+            } else {
+                // There would be no way to open it again.
+                view.quit(this::exit);
+            }
         });
         if (Tray.isSupported()) {
             Platform.setImplicitExit(false);
@@ -160,10 +165,6 @@ public final class App extends Application {
     }
 
     private void close() {
-        if (!trayShown) {
-            // There would be no way to open it again.
-            exit();
-        }
         stage.hide();
         if (!settings.get(EXPLAINED, false)) {
             tray.say(texts.get("tray.explanation"));
@@ -174,9 +175,9 @@ public final class App extends Application {
         }
     }
 
-    /** Asks first if there are changes that are not saved. */
+    /** Asks first if there are changes that are not saved, or worlds that are being copied. */
     private void quit() {
-        view.leave(this::exit);
+        view.quit(this::exit);
         show();
     }
 

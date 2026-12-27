@@ -135,7 +135,7 @@ class InstallerTest {
             assertEquals(List.of("ff0c1014", "True"), icon());
             Process game = OpenGamesTest.open(old);
             open("--background");
-            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.10.0+26.3.jar")));
+            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.10.1+26.3.jar")));
             assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
             await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
             await("it starts with Windows", () -> !autostart().isEmpty());

@@ -19,6 +19,7 @@ final class MainView extends BorderPane {
     private final OptionsView options;
     private final FoldersModel model;
     private final FileWork files;
+    private final WorldsView worlds;
     /** Copies from another disk take long, and nothing else should wait for them. */
     private final FileWork others = new FileWork();
     private final Texts texts;
@@ -32,6 +33,7 @@ final class MainView extends BorderPane {
         this.files = files;
         this.texts = texts;
         this.options = options;
+        this.worlds = worlds;
         Label title = new Label("Blizzard");
         title.getStyleClass().add("title");
         sidebar.getChildren().addAll(title, section("nav-folders", texts.get("title"), folders),
@@ -96,6 +98,19 @@ final class MainView extends BorderPane {
     /** Asks before losing changes that are not saved. */
     void leave(Runnable next) {
         options.leave(next);
+    }
+
+    /** Asks before losing anything if the program is closed. */
+    void quit(Runnable next) {
+        leave(() -> {
+            if (worlds.isCopying()) {
+                // There is where it asks.
+                sections.getToggles().stream().filter(section -> section.getUserData() == worlds)
+                        .forEach(sections::selectToggle);
+                setCenter(worlds);
+            }
+            worlds.leave(next);
+        });
     }
 
     /** Does what is pending in the folders, and then shows what has changed on the disk in the current section. */

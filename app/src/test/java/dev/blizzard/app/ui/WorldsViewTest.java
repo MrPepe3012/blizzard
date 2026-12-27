@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
@@ -251,6 +252,69 @@ class WorldsViewTest extends ViewTest {
         assertEquals("", texts("name"));
         assertTrue(Files.exists(gameDir("PvP").resolve("saves/Arena/level.dat")));
         assertTrue(Files.exists(gameDir("Survival").resolve("saves/Ciudad/level.dat")));
+    }
+
+    /** Before the program is closed. */
+    @Test
+    void asksBeforeLeavingACopyHalfway() throws Exception {
+        threeFolders();
+        CountDownLatch copying = new CountDownLatch(1);
+        CountDownLatch go = new CountDownLatch(1);
+        AtomicInteger left = new AtomicInteger();
+        show("es", new WorldsModel(hub, folders, open::contains, shown::add) {
+            @Override
+            public World share(Candidate candidate, Progress progress) throws IOException {
+                return super.share(candidate, (done, total) -> {
+                    copying.countDown();
+                    try {
+                        go.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        throw new IOException(e);
+                    }
+                    progress.at(done, total);
+                });
+            }
+        });
+        leave(left);
+        assertEquals(1, left.get(), "nothing is being copied");
+        press("add");
+        press(CheckBox.class, "Arena");
+        press(CheckBox.class, "Ciudad");
+        fire("confirm");
+        assertTrue(copying.await(10, TimeUnit.SECONDS));
+        leave(left);
+        assertTrue(dialog().contains("Aún se están copiando mundos"), dialog());
+        screenshot("worlds-leave-es");
+        fire("cancel");
+        assertEquals("", dialog());
+        leave(left);
+        fire("confirm");
+        settle();
+        assertEquals(1, left.get(), "it waits until the copy has stopped");
+        assertEquals("Parando…", text("progress"));
+        go.countDown();
+        update();
+        assertEquals(2, left.get());
+        assertEquals(List.of(), worlds.list());
+        assertTrue(Files.exists(gameDir("PvP").resolve("saves/Arena/level.dat")));
+        assertTrue(Files.exists(gameDir("Survival").resolve("saves/Ciudad/level.dat")));
+        try (var copies = Files.walk(hub.root().resolve("backups/worlds"))) {
+            assertEquals(List.of(), copies.filter(Files::isRegularFile).toList());
+        }
+    }
+
+    private void leave(AtomicInteger left) throws Exception {
+        onScreen(() -> {
+            section.leave(left::incrementAndGet);
+            return null;
+        });
+    }
+
+    private void fire(String id) throws Exception {
+        onScreen(() -> {
+            ((ButtonBase) find(id)).fire();
+            return null;
+        });
     }
 
     @Test

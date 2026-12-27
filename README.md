@@ -74,7 +74,7 @@ Los resource packs `.zip` de todas las carpetas activadas están en todas ellas.
 Un mundo compartido se juega desde todas las carpetas activadas que tengan el mod. Está una sola vez, en Blizzard, así que siempre es el mismo.
 
 1. Cierre el Minecraft de la carpeta que lo tiene.
-2. Pulse **Compartir mundos…** y elija los que quiera. Blizzard hace antes una copia de cada uno.
+2. Pulse **Compartir mundos…** y elija los que quiera. Blizzard hace antes una copia de cada uno. Si sale de Blizzard mientras tanto, pregunta antes de parar.
 3. Aparecen en **Un jugador** de las demás carpetas, aunque su juego esté abierto.
 
 - **En uso:** si un mundo está abierto en otra carpeta, aparece «En uso en …» y no se puede entrar, editar ni eliminar. Se libera solo al cerrarlo, también si el juego se cierra de golpe.

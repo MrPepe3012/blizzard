@@ -54,6 +54,8 @@ final class WorldsView extends ListSection<Item> implements WorldRow.Actions {
     private int pending;
     /** Whether the user has stopped those that are pending. */
     private AtomicBoolean stopped = new AtomicBoolean();
+    /** What to do when nothing is being copied, because the program is going to be closed. Otherwise null. */
+    private Runnable leaving;
     /** Whether any folder sees shared worlds, when the list was read. */
     private volatile boolean seen = true;
 
@@ -150,7 +152,6 @@ final class WorldsView extends ListSection<Item> implements WorldRow.Actions {
             progressLine.setVisible(true);
         }
         copying = copies.run(() -> {
-            tell(text);
             int[] last = {-1};
             Progress shown = (done, total) -> {
                 if (stop.get()) {
@@ -182,12 +183,37 @@ final class WorldsView extends ListSection<Item> implements WorldRow.Actions {
     private void finish() {
         if (--pending == 0) {
             progressLine.setVisible(false);
+            if (leaving != null) {
+                leaving.run();
+            }
         }
     }
 
     /** The last copy that was asked for, once it is done. */
     Future<?> copying() {
         return copying;
+    }
+
+    /** Asks before stopping what is being copied, and waits until it has stopped. */
+    void leave(Runnable next) {
+        if (!isCopying()) {
+            next.run();
+            return;
+        }
+        open(new ConfirmDialog(texts, texts.get("worlds.leave"), texts.get("worlds.leave.help"),
+                texts.get("worlds.leave.confirm"), () -> {
+                    if (!isCopying()) {
+                        next.run();
+                        return;
+                    }
+                    leaving = next;
+                    stopped.set(true);
+                    progress.setText(texts.get("worlds.leaving"));
+                }, closer()));
+    }
+
+    boolean isCopying() {
+        return pending > 0;
     }
 
     private void showProblem(Exception e) {

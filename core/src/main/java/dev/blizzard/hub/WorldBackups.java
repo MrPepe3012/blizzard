@@ -33,6 +33,8 @@ final class WorldBackups {
     /** The same as the game. */
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
     private static final String END = ".zip";
+    /** Of a file next to the copies of a world that is not shared yet. */
+    private static final String UNFINISHED = ".sharing";
 
     private final HubFolder hub;
     private final WorldFiles files;
@@ -85,6 +87,34 @@ final class WorldBackups {
             files.deleteFile(old.file());
         }
         return file;
+    }
+
+    /** Notes that those of a world are of no use until it is shared. */
+    void begin(String id) throws IOException {
+        files.createDirectory(hub.worldBackups());
+        files.write(unfinished(id), "");
+    }
+
+    void finish(String id) throws IOException {
+        files.deleteFile(unfinished(id));
+    }
+
+    private Path unfinished(String id) {
+        return hub.worldBackups().resolve("." + id + UNFINISHED);
+    }
+
+    /** The worlds that were being shared, or that still are. */
+    List<String> unfinished() throws IOException {
+        List<String> found = new ArrayList<>();
+        if (Files.isDirectory(hub.worldBackups())) {
+            try (DirectoryStream<Path> notes = Files.newDirectoryStream(hub.worldBackups(), ".*" + UNFINISHED)) {
+                for (Path note : notes) {
+                    String name = note.getFileName().toString();
+                    found.add(name.substring(1, name.length() - UNFINISHED.length()));
+                }
+            }
+        }
+        return found;
     }
 
     /** What was left when the program was stopped. */
