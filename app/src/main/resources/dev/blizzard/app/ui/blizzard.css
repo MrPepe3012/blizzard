@@ -127,3 +127,8 @@
 .shot .frame { -fx-background-color: #0c1014; -fx-border-color: transparent; }
 .shot:hover .frame { -fx-effect: dropshadow(gaussian, rgba(168, 220, 245, 0.5), 8, 0.2, 0, 0); }
 .shot:focus-visible .frame { -fx-border-color: accent; -fx-border-width: 2; -fx-border-insets: -3; }
+.viewer-bar { -fx-spacing: 8; }
+.viewer-bar #viewed { -fx-font-size: 15px; }
+.viewer .arrow { -fx-background-color: transparent; -fx-font-size: 26px; -fx-text-fill: dim; -fx-padding: 0 14 4 14; }
+.viewer .arrow:hover { -fx-text-fill: white; -fx-background-color: rgba(255, 255, 255, 0.05); }
+.viewer .arrow:disabled { -fx-opacity: 0.25; }

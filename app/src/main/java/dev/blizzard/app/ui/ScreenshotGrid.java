@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import javafx.scene.Node;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 
@@ -112,6 +113,11 @@ final class ScreenshotGrid extends ListView<List<Screenshot>> {
 
     private void move(KeyEvent event) {
         if (!(event.getTarget() instanceof ScreenshotTile tile)) {
+            return;
+        }
+        if (event.getCode() == KeyCode.ENTER) {
+            tile.fire();
+            event.consume();
             return;
         }
         int index = screenshots.indexOf(tile.shown());

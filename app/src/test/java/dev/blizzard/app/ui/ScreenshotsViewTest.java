@@ -15,20 +15,26 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ScreenshotsViewTest extends ViewTest {
     private ScreenshotsView screenshots;
     private byte[] image;
+    private final List<Path> explored = new ArrayList<>();
 
     @BeforeEach
     void drawImage() throws IOException {
@@ -36,7 +42,7 @@ class ScreenshotsViewTest extends ViewTest {
     }
 
     private void show(String language) throws Exception {
-        screenshots = open(() -> new ScreenshotsView(new ScreenshotsModel(hub), new Texts(Locale.of(language)),
+        screenshots = open(() -> new ScreenshotsView(new ScreenshotsModel(hub, explored::add), new Texts(Locale.of(language)),
                 new FileWork()));
         update();
     }
@@ -176,6 +182,142 @@ class ScreenshotsViewTest extends ViewTest {
         await(() -> texts(((ScreenshotTile) tiles().getFirst()).getGraphic()).contains("rota.png"));
         assertFalse(onScreen(() -> hasImage(tiles().getFirst())));
         screenshot("screenshots-damaged-es");
+    }
+
+    private void press(KeyCode key) throws Exception {
+        onScreen(() -> {
+            Node focused = view.getScene().getFocusOwner();
+            focused.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false));
+            return null;
+        });
+        settle();
+    }
+
+    private void openFirst() throws Exception {
+        onScreen(() -> {
+            ((ScreenshotTile) tiles().getFirst()).requestFocus();
+            return null;
+        });
+        press(KeyCode.ENTER);
+    }
+
+    private boolean isViewing() throws Exception {
+        return onScreen(() -> view.lookup("#viewer") != null);
+    }
+
+    @Test
+    void opensOneAndMovesWithTheArrows() throws Exception {
+        someShots();
+        show("es");
+        openFirst();
+        assertTrue(isViewing());
+        assertEquals("PvP · Hoy, 0:01", text("viewed"));
+        assertTrue(onScreen(() -> find("previous").isDisabled()));
+        press(KeyCode.LEFT);
+        assertEquals("PvP · Hoy, 0:01", text("viewed"));
+        press(KeyCode.RIGHT);
+        assertEquals("Survival · Ayer, 21:10", text("viewed"));
+        // As large as fits, once it has been read again.
+        await(() -> ((ImageView) find("image")).getImage() != null
+                && ((ImageView) find("image")).getImage().getWidth() > Thumbnails.WIDTH);
+        screenshot("screenshots-viewer-es");
+        press("next");
+        assertEquals("PvP · 24 dic 2025, 18:05", text("viewed"));
+        assertTrue(onScreen(() -> find("next").isDisabled()));
+        press(KeyCode.ESCAPE);
+        assertFalse(isViewing());
+        assertEquals("c.png", onScreen(() -> ((ScreenshotTile) view.getScene().getFocusOwner()).shown().file()
+                .getFileName().toString()));
+        press(KeyCode.LEFT);
+        assertEquals("b.png", onScreen(() -> ((ScreenshotTile) view.getScene().getFocusOwner()).shown().file()
+                .getFileName().toString()));
+    }
+
+    @Test
+    void movesOnlyThroughTheChosenFolder() throws Exception {
+        someShots();
+        show("es");
+        onScreen(() -> {
+            ((ComboBox<?>) find("filter")).getSelectionModel().select(1);
+            return null;
+        });
+        update();
+        openFirst();
+        press(KeyCode.RIGHT);
+        assertEquals("PvP · 24 dic 2025, 18:05", text("viewed"));
+    }
+
+    @Test
+    void copiesTheImageAndTheFile() throws Exception {
+        someShots();
+        show("es");
+        openFirst();
+        press("copy");
+        await(() -> !((Labeled) find("notice")).getText().isEmpty());
+        assertEquals("Copiada. Ya puede pegarla en un chat o en una carpeta.", text("notice"));
+        assertEquals(640, onScreen(() -> Clipboard.getSystemClipboard().getImage().getWidth()));
+        assertEquals(List.of(hub.root().resolve("screenshots/PvP/a.png").toFile()),
+                onScreen(() -> Clipboard.getSystemClipboard().getFiles()));
+        press("reveal");
+        assertEquals(List.of(hub.root().resolve("screenshots/PvP/a.png")), explored);
+    }
+
+    @Test
+    void deletesAndUndoes() throws Exception {
+        someShots();
+        show("es");
+        openFirst();
+        press(KeyCode.RIGHT);
+        press("delete");
+        update();
+        assertEquals("PvP · 24 dic 2025, 18:05", text("viewed"));
+        assertEquals("Se ha eliminado la captura.", text("notice"));
+        assertFalse(Files.exists(hub.root().resolve("screenshots/Survival/b.png")));
+        press("undo");
+        update();
+        assertEquals("Survival · Ayer, 21:10", text("viewed"));
+        assertEquals("", text("notice"));
+        press(KeyCode.ESCAPE);
+        assertEquals(3, shown().size());
+        // Without any left, there is nothing to view.
+        openFirst();
+        for (int i = 0; i < 3; i++) {
+            press("delete");
+            update();
+        }
+        assertFalse(isViewing());
+        assertTrue(onScreen(() -> find("empty").isVisible()));
+        press("undo");
+        update();
+        assertEquals(1, shown().size());
+    }
+
+    /** Deleted with the file explorer. */
+    @Test
+    void survivesOneThatIsGone() throws Exception {
+        someShots();
+        show("es");
+        openFirst();
+        Files.delete(hub.root().resolve("screenshots/PvP/a.png"));
+        press("delete");
+        update();
+        assertEquals("Esta captura ya no está en la carpeta.", text("notice"));
+        assertFalse(onScreen(() -> find("undo").isVisible()));
+        assertEquals("Survival · Ayer, 21:10", text("viewed"));
+        assertEquals(2, new ScreenshotsModel(hub).read().size());
+    }
+
+    /** A new one arrives while another one is being looked at. */
+    @Test
+    void keepsShowingTheSameOne() throws Exception {
+        someShots();
+        show("es");
+        openFirst();
+        shot("PvP", "nueva.png", LocalDate.now().atTime(0, 2));
+        update();
+        assertEquals("PvP · Hoy, 0:01", text("viewed"));
+        press(KeyCode.LEFT);
+        assertEquals("PvP · Hoy, 0:02", text("viewed"));
     }
 
     @Test
