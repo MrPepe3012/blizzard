@@ -1,5 +1,6 @@
 package dev.blizzard.app.ui;
 
+import java.util.concurrent.Future;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 
@@ -11,6 +12,9 @@ abstract class Section extends StackPane {
         getChildren().add(content);
         getStylesheets().add(Section.class.getResource("blizzard.css").toExternalForm());
     }
+
+    /** Shows what has changed on the disk. The result is done once it is on the screen. */
+    abstract Future<?> refresh();
 
     final void open(Dialog dialog) {
         closeDialog();

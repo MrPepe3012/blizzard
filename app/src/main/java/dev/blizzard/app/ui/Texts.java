@@ -6,6 +6,7 @@ import dev.blizzard.app.options.Setting;
 import dev.blizzard.hub.SavedState;
 import java.text.MessageFormat;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -16,6 +17,7 @@ import java.util.ResourceBundle;
 final class Texts {
     private final ResourceBundle bundle;
     private final DateTimeFormatter time;
+    private final DateTimeFormatter hour;
     private final KeyNames keys;
     private final Locale locale;
 
@@ -23,6 +25,8 @@ final class Texts {
         this.locale = locale;
         keys = new KeyNames(locale);
         time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+                .withZone(ZoneId.systemDefault());
+        hour = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
                 .withZone(ZoneId.systemDefault());
         bundle = ResourceBundle.getBundle("dev.blizzard.app.ui.texts", locale,
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
@@ -45,6 +49,16 @@ final class Texts {
 
     String time(Instant instant) {
         return time.format(instant);
+    }
+
+    /** The same, but shorter for today and yesterday. */
+    String day(Instant instant) {
+        LocalDate day = LocalDate.ofInstant(instant, ZoneId.systemDefault());
+        LocalDate today = LocalDate.now();
+        if (day.equals(today)) {
+            return get("today", hour.format(instant));
+        }
+        return day.equals(today.minusDays(1)) ? get("yesterday", hour.format(instant)) : time(instant);
     }
 
     KeyNames keys() {

@@ -89,7 +89,7 @@ final class OptionsView extends Section implements StateDetail.Actions {
         content.setBottom(footer);
     }
 
-    /** Shows what has changed on the disk. The result is done once it is on the screen. */
+    @Override
     Future<?> refresh() {
         return files.run(model::read, this::show, e -> showNotice(texts.error(e), true));
     }

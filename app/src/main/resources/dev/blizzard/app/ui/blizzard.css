@@ -119,3 +119,11 @@
 .key-field .combo-box .list-cell { -fx-padding: 0; -fx-text-fill: transparent; }
 .primary { -fx-background-color: #29485a; -fx-border-color: accent; }
 .primary:hover { -fx-background-color: #345b71; }
+
+.grid { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.grid .list-cell { -fx-background-color: transparent; -fx-padding: 8 0 0 16; }
+.shot { -fx-background-color: transparent; -fx-padding: 0; -fx-cursor: hand; }
+.shot VBox { -fx-spacing: 1; }
+.shot .frame { -fx-background-color: #0c1014; -fx-border-color: transparent; }
+.shot:hover .frame { -fx-effect: dropshadow(gaussian, rgba(168, 220, 245, 0.5), 8, 0.2, 0, 0); }
+.shot:focus-visible .frame { -fx-border-color: accent; -fx-border-width: 2; -fx-border-insets: -3; }

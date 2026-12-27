@@ -3,6 +3,7 @@ package dev.blizzard.app.ui;
 import dev.blizzard.app.AppSettings;
 import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.OptionsModel;
+import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.background.Autostart;
 import dev.blizzard.app.background.SingleWindow;
 import dev.blizzard.app.background.Tray;
@@ -63,7 +64,8 @@ public final class App extends Application {
         prism = new PrismCleanup(hub, System.getenv(), system, home);
         FoldersModel folders = new FoldersModel(hub, new ModInstaller(MODS), new OpenGames());
         view = new MainView(new FoldersView(folders, texts, files),
-                new OptionsView(new OptionsModel(hub, folders), texts, files), folders, texts, files);
+                new OptionsView(new OptionsModel(hub, folders), texts, files),
+                new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
         if (PROGRAM != null && system.startsWith("Windows")) {
             Autostart autostart = new Autostart(settings, PROGRAM);
             view.addStartOption(autostart);
@@ -92,6 +94,10 @@ public final class App extends Application {
             show();
         }
 
+        files.run(() -> {
+            new ScreenshotsModel(hub).emptyTrash();
+            return null;
+        }, done -> { }, e -> { });
         reading = view.refresh();
         Timeline refresh = new Timeline(new KeyFrame(REFRESH, event -> refresh()));
         refresh.setCycleCount(Animation.INDEFINITE);

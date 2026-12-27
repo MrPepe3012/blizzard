@@ -92,7 +92,7 @@ final class FoldersView extends Section implements FolderRow.Actions {
         return label;
     }
 
-    /** Shows what has changed on the disk. The result is done once it is on the screen. */
+    @Override
     Future<?> refresh() {
         return files.run(model::read, this::show, e -> showIn(problem, texts.error(e)));
     }

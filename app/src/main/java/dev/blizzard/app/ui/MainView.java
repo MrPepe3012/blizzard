@@ -16,24 +16,25 @@ import javafx.scene.layout.VBox;
 
 /** The sections of the app, with a sidebar to choose one. */
 final class MainView extends BorderPane {
-    private final FoldersView folders;
     private final OptionsView options;
     private final FoldersModel model;
     private final FileWork files;
     private final Texts texts;
     private final VBox sidebar = new VBox();
     private final ToggleGroup sections = new ToggleGroup();
+    private boolean collecting;
 
-    MainView(FoldersView folders, OptionsView options, FoldersModel model, Texts texts, FileWork files) {
+    MainView(FoldersView folders, OptionsView options, ScreenshotsView screenshots, FoldersModel model,
+            Texts texts, FileWork files) {
         this.model = model;
         this.files = files;
         this.texts = texts;
-        this.folders = folders;
         this.options = options;
         Label title = new Label("Blizzard");
         title.getStyleClass().add("title");
         sidebar.getChildren().addAll(title, section("nav-folders", texts.get("title"), folders),
-                section("nav-options", texts.get("options.title"), options));
+                section("nav-options", texts.get("options.title"), options),
+                section("nav-screenshots", texts.get("screenshots.title"), screenshots));
         sidebar.getStyleClass().add("sidebar");
         setLeft(sidebar);
         sections.getToggles().getFirst().setSelected(true);
@@ -95,14 +96,29 @@ final class MainView extends BorderPane {
     /** Does what is pending in the folders, and then shows what has changed on the disk in the current section. */
     Future<?> refresh() {
         synchronize();
-        return getCenter() == options ? options.refresh() : folders.refresh();
+        return ((Section) getCenter()).refresh();
     }
 
     /** For when nobody is looking. A failure is shown by the next refresh. */
     Future<?> synchronize() {
-        return files.run(() -> {
+        Future<?> synchronizing = files.run(() -> {
             model.synchronize();
             return null;
         }, done -> { }, e -> { });
+        if (!collecting) {
+            collecting = true;
+            collectScreenshots();
+        }
+        return synchronizing;
+    }
+
+    /** A few at a time, so that whatever the user does in the meantime goes first. */
+    private void collectScreenshots() {
+        files.run(model::collectScreenshots, more -> {
+            collecting = more;
+            if (more) {
+                collectScreenshots();
+            }
+        }, e -> collecting = false);
     }
 }
