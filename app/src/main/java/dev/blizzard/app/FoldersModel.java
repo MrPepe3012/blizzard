@@ -255,9 +255,10 @@ public final class FoldersModel {
             installer.uninstall(folder.gameDir());
         }
         InstanceRecord record = record(folder);
+        // First, so that nothing that is still working on it can remember it again.
+        instances.remove(record);
         servers.forget(record);
         packs.forget(record);
-        instances.remove(record);
         errors.remove(folder.id());
         serverErrors.remove(folder.id());
         screenshotErrors.remove(folder.id());

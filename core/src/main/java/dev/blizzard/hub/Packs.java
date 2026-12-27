@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
 /**
@@ -70,12 +71,17 @@ public final class Packs {
         long time;
         /** Its name in the trash, or null if it could not be moved yet, as some game is using it. */
         String file;
+        /** The name that it will have there. */
+        String target;
     }
 
     private record Found(Path file, long size, long time) {
         boolean isLike(Known known) {
             return known != null && known.size() == size && known.time() == time;
         }
+    }
+
+    private record Pause(Found found, long end) {
     }
 
     /** The files of a folder. {@code others} are the names that are taken by something else. */
@@ -104,6 +110,8 @@ public final class Packs {
     /** One that is not a pack may be still arriving. */
     private static final Duration ARRIVING = Duration.ofMinutes(1);
     private static final Duration UNFINISHED = Duration.ofHours(1);
+    /** How long to leave alone one that could not be read, unless it changes. */
+    private static final Duration PAUSE = Duration.ofSeconds(5);
 
     private final HubFolder hub;
     private final Instances instances;
@@ -113,6 +121,8 @@ public final class Packs {
     Screenshots.Transfer mover = (source, target) -> Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
     /** What has been read, which is without a hash if it is not a pack. */
     private final Map<Path, Known> read = new HashMap<>();
+    /** Those that cannot be read yet, and when to try again. */
+    private final Map<Path, Pause> pauses = new HashMap<>();
 
     public Packs(HubFolder hub) {
         this(hub, (source, target) -> Files.createLink(target, source), Screenshots::copy);
@@ -145,8 +155,9 @@ public final class Packs {
                 state.folders.forEach((id, packs) -> valid.folders.put(id, valid(packs)));
             }
             if (state.deleted != null) {
-                state.deleted.stream().filter(gone -> gone != null && gone.id != null && gone.name != null
-                        && gone.hash != null).forEach(valid.deleted::add);
+                state.deleted.stream().filter(gone -> gone != null && gone.id != null && isName(gone.name)
+                        && gone.hash != null && (gone.file == null || isName(gone.file))
+                        && (gone.target == null || isName(gone.target))).forEach(valid.deleted::add);
             }
         }
         return valid;
@@ -156,12 +167,20 @@ public final class Packs {
         Map<String, Known> valid = new TreeMap<>();
         if (packs != null) {
             packs.forEach((key, pack) -> {
-                if (pack != null && pack.name() != null && pack.hash() != null) {
+                if (pack != null && isName(pack.name()) && key.equals(PackPlan.key(pack.name()))
+                        && pack.hash() != null) {
                     valid.put(key, pack);
                 }
             });
         }
         return valid;
+    }
+
+    /** Someone may have changed the file, and nothing outside of the folders of Blizzard can be touched. */
+    private static boolean isName(String name) {
+        return name != null && name.length() > ZIP.length() && name.endsWith(ZIP)
+                && name.chars().noneMatch(character -> character == '/' || character == '\\' || character == ':'
+                        || character == 0);
     }
 
     private void write(State state) throws IOException {
@@ -256,11 +275,18 @@ public final class Packs {
         return found.isLike(known) ? known : null;
     }
 
+    private boolean isPaused(Found found) {
+        Pause pause = pauses.get(found.file());
+        return pause != null && pause.found().equals(found) && System.nanoTime() - pause.end() < 0;
+    }
+
     private void read(Found found) {
+        pauses.remove(found.file());
         try {
             boolean isPack = isPack(found.file());
             boolean arriving = found.time() > System.currentTimeMillis() - ARRIVING.toMillis();
             if (!isPack && arriving) {
+                pause(found);
                 return;
             }
             String hash = isPack ? hash(found.file()) : null;
@@ -271,13 +297,19 @@ public final class Packs {
             }
         } catch (IOException e) {
             // Gone, or not readable yet.
+            pause(found);
         }
     }
 
-    private static boolean isPack(Path file) {
+    private void pause(Found found) {
+        pauses.put(found.file(), new Pause(found, System.nanoTime() + PAUSE.toNanos()));
+    }
+
+    /** Fails if it cannot be read now, as another program may have it open. */
+    static boolean isPack(Path file) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile())) {
             return zip.getEntry("pack.mcmeta") != null;
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (ZipException | IllegalArgumentException e) {
             return false;
         }
     }
@@ -333,7 +365,9 @@ public final class Packs {
                 local.put(key, known);
             }
         });
-        if (own.zips().isEmpty() && own.others().isEmpty() && (seen.size() > 1 || !Files.isDirectory(folder))) {
+        boolean isGone = seen.entrySet().stream().noneMatch(entry -> own.zips().containsKey(entry.getKey())
+                || own.others().contains(entry.getKey()) || local.values().stream().anyMatch(entry.getValue()::isSame));
+        if (isGone && (seen.size() > 1 || !Files.isDirectory(folder))) {
             // Something has replaced or emptied the folder. The user deletes some, not all of them.
             seen.clear();
         }
@@ -361,7 +395,7 @@ public final class Packs {
     public boolean sync(InstanceRecord instance, BooleanSupplier isOpen) throws IOException {
         Path gameDir = Path.of(instance.path);
         Path folder = gameDir.resolve(FOLDER);
-        if (!Files.isDirectory(gameDir) || !isOwn(instance, gameDir, folder)) {
+        if (!Files.isDirectory(gameDir) || !isCurrent(instance) || !isOwn(instance, gameDir, folder)) {
             return false;
         }
         boolean more = readNew(instance, folder);
@@ -374,6 +408,14 @@ public final class Packs {
             return more;
         }
         return new Work(instance, folder, isOpen).run() || more;
+    }
+
+    /**
+     * Another program may have created the folder again, and then it is a new one. It may also have been removed from
+     * Blizzard.
+     */
+    private boolean isCurrent(InstanceRecord instance) throws IOException {
+        return instances.find(Path.of(instance.path)).filter(found -> found.id.equals(instance.id)).isPresent();
     }
 
     /** Some people link the same folder from several instances, and one of them is enough. */
@@ -395,12 +437,12 @@ public final class Packs {
         Map<String, Known> seen = state.folders.getOrDefault(instance.id, Map.of());
         List<Found> unknown = new ArrayList<>();
         list(hub.packs()).zips().forEach((key, found) -> {
-            if (known(found, state.packs.get(key)) == null) {
+            if (known(found, state.packs.get(key)) == null && !isPaused(found)) {
                 unknown.add(found);
             }
         });
         list(folder).zips().forEach((key, found) -> {
-            if (known(found, seen.get(key)) == null) {
+            if (known(found, seen.get(key)) == null && !isPaused(found)) {
                 unknown.add(found);
             }
         });
@@ -468,7 +510,10 @@ public final class Packs {
         }
 
         private Void change() throws IOException {
-            // Another program may have changed them since.
+            // Copies take long, and a lot may have changed since.
+            if (!isCurrent(instance)) {
+                return null;
+            }
             state = state();
             finishDeleting(state);
             Set<Step> tried = new HashSet<>();
@@ -688,13 +733,20 @@ public final class Packs {
                 continue;
             }
             if (!Files.exists(file(gone.name))) {
-                state.deleted.remove(gone);
+                if (gone.target != null && Files.exists(hub.deletedPacks().resolve(gone.target))) {
+                    // Blizzard was closed just after moving it.
+                    gone.file = gone.target;
+                } else {
+                    state.deleted.remove(gone);
+                }
                 continue;
             }
             Path trash = trash(gone.name);
+            gone.target = trash.getFileName().toString();
+            write(state);
             try {
                 mover.run(file(gone.name), trash);
-                gone.file = trash.getFileName().toString();
+                gone.file = gone.target;
             } catch (IOException e) {
                 // Some game is using it.
             }

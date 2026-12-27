@@ -5,6 +5,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -32,6 +33,8 @@ public final class Servers {
         void apply(List<Server> servers) throws IOException;
     }
 
+    /** The app looks every ten seconds when it has no window. */
+    private static final Duration BETWEEN_LOOKS = Duration.ofSeconds(30);
     private static final String FILE = "servers.dat";
     private static final String TIME_DELETED = "blizzardDeleted";
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss.SSS");
@@ -69,7 +72,7 @@ public final class Servers {
                 return common;
             }
             List<Server> had = local.servers();
-            List<Server> merged = ServerMerge.merge(believable(known(instance), had, common), had, common);
+            List<Server> merged = ServerMerge.merge(believable(instance, had, common, isOpen), had, common);
             setCommon(common, merged);
             byte[] content = local.with(merged).format();
             if (!Arrays.equals(content, local.format())) {
@@ -77,7 +80,7 @@ public final class Servers {
                     setKnown(instance, had);
                     return had;
                 }
-                if (!Files.exists(knownFile(instance))) {
+                if (!Files.exists(knownFile(instance)) || !hasBackup(instance)) {
                     backUp(instance, file);
                 }
                 HubFolder.write(file, content);
@@ -131,19 +134,26 @@ public final class Servers {
 
     /**
      * The game deletes servers one by one. When several are missing, another program has replaced the file, so it is
-     * as if the folder had never had them.
+     * as if the folder had never had them. An open game may have deleted several since the last time, though.
      */
-    private static List<Server> believable(List<Server> known, List<Server> local, List<Server> common) {
+    private List<Server> believable(InstanceRecord instance, List<Server> local, List<Server> common,
+            BooleanSupplier isOpen) throws IOException {
+        List<Server> known = known(instance);
         Map<ServerMerge.Id, Server> locals = ServerMerge.byId(local);
         Map<ServerMerge.Id, Server> commons = ServerMerge.byId(common);
         Map<ServerMerge.Id, Server> lasts = ServerMerge.byId(known);
         Set<ServerMerge.Id> missing = new HashSet<>(lasts.keySet());
         missing.removeAll(locals.keySet());
         missing.retainAll(commons.keySet());
-        if (missing.size() > 1) {
+        if (missing.size() > 1 && !(isRecent(file(instance)) && isOpen.getAsBoolean())) {
             lasts.keySet().removeAll(missing);
         }
         return List.copyOf(lasts.values());
+    }
+
+    /** Whether it has changed since somebody could look at it, more or less. */
+    private static boolean isRecent(Path file) throws IOException {
+        return Files.getLastModifiedTime(file).toInstant().isAfter(Instant.now().minus(BETWEEN_LOOKS));
     }
 
     private static Path file(InstanceRecord instance) {
@@ -162,10 +172,25 @@ public final class Servers {
         return folder.servers().resolve("deleted.dat");
     }
 
+    private static String backupEnd(InstanceRecord instance) {
+        return " " + instance.id.substring(0, Math.min(8, instance.id.length())) + ".dat";
+    }
+
+    private boolean hasBackup(InstanceRecord instance) throws IOException {
+        Path backups = folder.root().resolve("backups/servers");
+        if (!Files.isDirectory(backups)) {
+            return false;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(backups,
+                file -> file.getFileName().toString().endsWith(backupEnd(instance)))) {
+            return files.iterator().hasNext();
+        }
+    }
+
     private void backUp(InstanceRecord instance, Path file) throws IOException {
         if (Files.exists(file)) {
             HubFolder.write(folder.root().resolve("backups/servers").resolve(TIME.format(LocalDateTime.now()) + " "
-                    + Screenshots.folderName(instance.name) + ".dat"), Files.readAllBytes(file));
+                    + Screenshots.folderName(instance.name) + backupEnd(instance)), Files.readAllBytes(file));
         }
     }
 

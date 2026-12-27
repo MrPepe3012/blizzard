@@ -334,6 +334,43 @@ class PacksTest {
         assertEquals("B", deleted());
     }
 
+    /** Another program has replaced the folder. The user may delete all of them, but not while adding others. */
+    @Test
+    void aFolderWithOtherPacksIsNotDeleted() throws IOException {
+        put(pvp, "A.zip", "1");
+        put(pvp, "B.zip", "2");
+        syncAll();
+        remove(pvp, "A.zip");
+        remove(pvp, "B.zip");
+        put(pvp, "C.zip", "3");
+        syncAll();
+        settled("A=1 B=2 C=3");
+        assertEquals("", deleted());
+        // Renaming all of them is another thing.
+        for (String name : List.of("A", "B", "C")) {
+            Files.move(folder(pvp).resolve(name + ".zip"), folder(pvp).resolve(name + "2.zip"));
+        }
+        syncAll();
+        settled("A2=1 B2=2 C2=3");
+    }
+
+    /** A copy to another disk may take minutes, and the app can remove the folder meanwhile. */
+    @Test
+    void aFolderThatIsRemovedMeanwhileIsForgotten() throws IOException {
+        put(pvp, "A.zip", "1");
+        put(pvp, "B.zip", "2");
+        sync(pvp, false);
+        packs = new Packs(hub, (source, target) -> {
+            throw new FileSystemException("another disk");
+        }, (source, target) -> {
+            Screenshots.copy(source, target);
+            new Instances(hub).remove(survival);
+            packs.forget(survival);
+        });
+        packs.sync(survival, () -> false);
+        assertFalse(Files.readString(hub.root().resolve("resourcepacks/.blizzard.json")).contains(survival.id));
+    }
+
     @Test
     void theOnlyOneCanBeDeleted() throws IOException {
         put(pvp, "A.zip", "1");
@@ -686,6 +723,70 @@ class PacksTest {
         packs = new Packs(hub);
         syncAll();
         settled("B=nuevo");
+    }
+
+    /** The game may end, and Blizzard with it, at any moment. */
+    @Test
+    void remembersWhereItWasMovingADeletedOne() throws IOException {
+        put(pvp, "A.zip", "1");
+        put(pvp, "B.zip", "2");
+        syncAll();
+        Screenshots.Transfer mover = packs.mover;
+        packs.mover = (source, target) -> {
+            mover.run(source, target);
+            throw new IllegalStateException("the end");
+        };
+        assertThrows(IllegalStateException.class, () -> packs.delete(packs.list().get(0)));
+        packs = new Packs(hub);
+        syncAll();
+        settled("B=2");
+        assertEquals("A", deleted());
+        packs.restore(packs.deleted().get(0));
+        syncAll();
+        settled("A=1 B=2");
+    }
+
+    @Test
+    void ignoresNamesThatAreNotOfPacks() throws IOException {
+        put(pvp, "A.zip", "1");
+        syncAll();
+        Files.createDirectories(hub.root().resolve("trash/resourcepacks"));
+        Path victim = Files.writeString(temp.resolve("victim.zip"), "x");
+        Path state = hub.root().resolve("resourcepacks/.blizzard.json");
+        String gone = "{\"id\":\"%s\",\"name\":\"%s\",\"hash\":\"x\",\"time\":1,\"file\":\"%s\"}";
+        Files.writeString(state, Files.readString(state).replace("\"deleted\": []", "\"deleted\": ["
+                + gone.formatted("1", "x.zip", "../../../victim.zip") + "," + gone.formatted("2", "", "x.zip") + ","
+                + gone.formatted("3", "..\\\\x.zip", "x.zip") + "]").replace("\"packs\": {",
+                "\"packs\": {\"\": {\"name\":\"\",\"hash\":\"x\"}, \"../b.zip\": {\"name\":\"../b.zip\",\"hash\":\"y\"},"));
+        assertTrue(Files.readString(state).contains("victim"));
+        packs.emptyTrash(Instant.now());
+        syncAll();
+        settled("A=1");
+        assertTrue(Files.exists(victim));
+        assertEquals("", deleted());
+    }
+
+    /** They may be still arriving, but the others do not have to wait. */
+    @Test
+    void manyThatAreNotPacksDoNotStopTheRest() throws IOException {
+        Files.createDirectories(folder(pvp));
+        for (int i = 0; i < 30; i++) {
+            Files.write(folder(pvp).resolve("A" + i + ".zip"), new byte[] {1, 2, 3});
+        }
+        put(pvp, "Z.zip", "1");
+        int times = 0;
+        while (packs.sync(pvp, () -> false)) {
+            assertTrue(++times < 5, "it does not end");
+        }
+        assertEquals("Z", common());
+    }
+
+    /** Some antivirus may have it open. */
+    @Test
+    void oneThatCannotBeReadMayBeAPack() throws IOException {
+        assertThrows(IOException.class, () -> Packs.isPack(temp.resolve("missing.zip")));
+        assertFalse(Packs.isPack(Files.write(temp.resolve("damaged.zip"), new byte[] {1, 2, 3})));
+        assertFalse(Packs.isPack(Files.write(temp.resolve("empty.zip"), new byte[0])));
     }
 
     @Test

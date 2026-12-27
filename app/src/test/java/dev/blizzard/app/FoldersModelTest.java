@@ -12,6 +12,7 @@ import dev.blizzard.app.FoldersModel.Status;
 import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Packs;
 import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.Server;
 import dev.blizzard.hub.Servers;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -561,6 +563,35 @@ class FoldersModelTest {
         model.bringFiles();
         assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(one));
         assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(other));
+    }
+
+    /** Reinstalling a modpack deletes its folder, with the ID that Blizzard put there, and creates it again. */
+    @Test
+    void aFolderThatIsCreatedAgainDeletesNothing() throws IOException {
+        Path one = fabric("PvP");
+        Path other = old("Modpack");
+        model.add(one);
+        model.add(other);
+        pack(one, "A.zip");
+        pack(one, "B.zip");
+        model.bringFiles();
+        model.bringFiles();
+        try (var files = Files.walk(other)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        }
+        old("Modpack");
+        pack(other, "C.zip");
+        // They run at the same time, so either can be the first.
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip"), packs(one));
+        model.synchronize();
+        model.bringFiles();
+        model.bringFiles();
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(one));
+        assertEquals(List.of("A.zip", "B.zip", "C.zip"), packs(other));
+        assertEquals(List.of(), new Packs(hub).deleted());
     }
 
     @Test

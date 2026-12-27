@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -181,6 +182,8 @@ class ServersTest {
         write(pvp, "a", "b", "c", "d", "e");
         syncAll();
         write(pvp, "a", "b", "x");
+        // Before the game was opened.
+        Files.setLastModifiedTime(file(pvp), FileTime.from(Instant.now().minusSeconds(120)));
         servers.sync(pvp, () -> true);
         assertEquals(List.of("a", "b", "x"), has(pvp));
         assertEquals(6, common().size());
@@ -193,6 +196,42 @@ class ServersTest {
         syncAll();
         assertEquals(List.of("a", "b", "x", "c", "d"), has(survival));
         assertEquals(List.of("e"), deleted());
+    }
+
+    /** Without the mod, Blizzard looks from time to time, and the player may have deleted several since. */
+    @Test
+    void severalDeletedInAnOpenGameAreDeleted() throws IOException {
+        write(pvp, "a", "b", "c", "d");
+        syncAll();
+        write(survival, "a", "d");
+        servers.sync(survival, () -> true);
+        syncAll();
+        assertEquals(List.of("a", "d"), has(pvp));
+        assertEquals(List.of("a", "d"), has(survival));
+        assertEquals(2, servers.deleted().size());
+
+        // Something else had changed the file before the game was opened.
+        write(survival, "x");
+        Files.setLastModifiedTime(file(survival), FileTime.from(Instant.now().minusSeconds(120)));
+        servers.sync(survival, () -> true);
+        syncAll();
+        assertEquals(Set.of("a", "d", "x"), Set.copyOf(has(pvp)));
+    }
+
+    /** The first time may be long after it was added. */
+    @Test
+    void keepsACopyBeforeTheFirstChange() throws IOException {
+        write(pvp, "a");
+        servers.sync(pvp, () -> false);
+        assertEquals(List.of(), backups());
+        byte[] original = Files.readAllBytes(file(pvp));
+        servers.add(new Server("B", "b", null, null));
+        servers.sync(pvp, () -> false);
+        assertEquals(1, backups().size());
+        assertArrayEquals(original, Files.readAllBytes(backups().get(0)));
+        servers.add(new Server("C", "c", null, null));
+        servers.sync(pvp, () -> false);
+        assertEquals(1, backups().size());
     }
 
     @Test

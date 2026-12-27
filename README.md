@@ -58,6 +58,7 @@ Los resource packs `.zip` de todas las carpetas activadas están en todas ellas.
 - Dos packs distintos con el mismo nombre se conservan: el segundo pasa a llamarse `Nombre (2).zip`.
 - Cada Minecraft conserva los que tiene activados y su orden. En la lista se ve en qué carpetas está activo cada uno.
 - En el mismo disco no ocupan espacio de más. En otro disco se copian.
+- Si otro programa escribe dentro de un `.zip` ya compartido, el cambio llega a todas las carpetas y el anterior no queda en **Eliminados**.
 - Los packs sin comprimir, que son una carpeta, no se comparten.
 
 ## Servidores
@@ -66,6 +67,7 @@ La lista de Multijugador es la misma en todas las carpetas activadas. Puede camb
 
 - Con el mod, la lista se actualiza al entrar en Multijugador o al pulsar **Actualizar**. En las demás versiones, al cerrar el juego.
 - Lo que elimine queda 30 días en **Eliminados**.
+- Sin el mod, si elimina varios servidores seguidos con Blizzard cerrado, o justo antes de cerrar el juego, vuelven a aparecer. Blizzard no puede distinguirlo de una lista perdida. Elimínelos aquí.
 - Los servidores de **Conexión directa** no se comparten.
 - Con el teclado: flechas para moverse, `Alt` con las flechas para cambiar el orden, `Intro` para editar y `Supr` para eliminar.
 
