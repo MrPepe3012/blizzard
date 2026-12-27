@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -225,6 +226,16 @@ class WorldBackupsTest {
         try (WorldUse use = worlds.use(world, "PvP")) {
             assertThrows(InUse.class, () -> worlds.restore(world, worlds.backups(world).get(0), Progress.NONE));
         }
+    }
+
+    /** The game cancels with an exception of its own. */
+    @Test
+    void aCancelledOneLeavesNothing() throws IOException {
+        List<Path> before = files(root.resolve("backups"));
+        assertThrows(CancellationException.class, () -> worlds.backUp(world, (done, total) -> {
+            throw new CancellationException();
+        }));
+        assertEquals(before, files(root.resolve("backups")));
     }
 
     @Test

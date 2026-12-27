@@ -21,7 +21,11 @@ class WorldChangesTest {
     }
 
     private static WorldChanges changes(World world, String... loaded) {
-        return WorldChanges.between(world, HERE, List.of(loaded)::contains);
+        return changesIn("survival", world, loaded);
+    }
+
+    private static WorldChanges changesIn(String instance, World world, String... loaded) {
+        return WorldChanges.between(world, HERE, instance, (namespace, mod) -> List.of(loaded).contains(namespace));
     }
 
     @Test
@@ -32,26 +36,36 @@ class WorldChangesTest {
 
     @Test
     void anOlderWorld() {
-        assertEquals(new WorldChanges("1.20.1", false, List.of()), changes(world(3465, "1.20.1", Map.of())));
+        assertEquals(new WorldChanges("1.20.1", false, List.of(), false), changes(world(3465, "1.20.1", Map.of())));
     }
 
     @Test
     void aNewerWorld() {
-        assertEquals(new WorldChanges("26.4", true, List.of()), changes(world(5100, "26.4", Map.of())));
+        assertEquals(new WorldChanges("26.4", true, List.of(), false), changes(world(5100, "26.4", Map.of())));
     }
 
     @Test
     void modsThatAreNotHere() {
         WorldChanges changes = changes(world(HERE, "26.3", Map.of("create", "Create", "farmersdelight",
                 "Farmer's Delight", "fd_extra", "Farmer's Delight", "sodium_blocks", "Bloques")), "sodium_blocks");
-        assertEquals(new WorldChanges(null, false, List.of("Create", "Farmer's Delight")), changes);
+        assertEquals(new WorldChanges(null, false, List.of("Create", "Farmer's Delight"), false), changes);
         assertFalse(changes.isEmpty());
     }
 
     @Test
-    void neverOpenedWithTheMod() {
-        assertTrue(changes(world(HERE, "26.3", null)).isEmpty());
-        assertEquals("1.20.1", changes(world(3465, "1.20.1", null)).fromVersion());
+    void nobodyKnowsItsMods() {
+        assertEquals(new WorldChanges(null, false, List.of(), true), changes(world(HERE, "26.3", null)));
+        assertFalse(changes(world(HERE, "26.3", null)).isEmpty());
+        assertEquals(new WorldChanges("1.20.1", false, List.of(), true), changes(world(3465, "1.20.1", null)));
+    }
+
+    /** That is where they are. */
+    @Test
+    void exceptInTheInstanceItCameFrom() {
+        World from = new World("id", Path.of("Mundo"), new WorldInfo("Mundo", 1, HERE, "26.3"), Set.of(),
+                new World.Opened("pvp", "PvP", HERE, "26.3", null));
+        assertTrue(changesIn("pvp", from).isEmpty());
+        assertTrue(changesIn("survival", from).unknownMods());
     }
 
     @Test
@@ -62,6 +76,6 @@ class WorldChangesTest {
     /** Before 1.9, worlds did not say their version. */
     @Test
     void aWorldWithoutVersion() {
-        assertEquals(new WorldChanges("", false, List.of()), changes(world(0, "", null)));
+        assertEquals(new WorldChanges("", false, List.of(), false), changes(world(0, "", Map.of())));
     }
 }

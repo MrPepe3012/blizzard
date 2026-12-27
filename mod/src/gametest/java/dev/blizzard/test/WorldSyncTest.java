@@ -96,11 +96,16 @@ public class WorldSyncTest implements FabricClientGameTest {
 
         select(id);
         client.click("Play Selected World");
+        client.check("the first time in another instance, nobody knows its mods: " + texts(),
+                client.screen().equals("WorldWarningScreen") && texts().contains("does not know which mods")
+                && texts().contains("may change it"));
+        client.context.takeScreenshot("world-warning-unknown");
+        client.click("Back Up and Play");
         waitForWorld();
         client.check("it is played where it is: " + root(), root().equals(world.folder()));
         client.check("while nobody else can use it", worlds.usedBy(world).equals(Optional.of(here)));
-        client.check("and that is remembered: " + find(world).last(), waitFor(() -> find(world).last() != null)
-                && find(world).last().name().equals(here) && find(world).last().version().equals("26.3")
+        client.check("and that is remembered: " + find(world).last(), waitFor(() ->
+                find(world).last().name().equals(here)) && find(world).last().version().equals("26.3")
                 && find(world).last().content().equals(Map.of()));
         client.context.runOnClient(game -> game.getSingleplayerServer().execute(() -> game.getSingleplayerServer()
                 .getLevel(Level.OVERWORLD).setBlockAndUpdate(MARK, Blocks.DIAMOND_BLOCK.defaultBlockState())));
@@ -202,7 +207,8 @@ public class WorldSyncTest implements FabricClientGameTest {
             }
         });
         client.check("and asked once, with what changes: " + texts(), client.screen().equals("WorldWarningScreen")
-                && texts().contains("1.20.1") && worlds.backups(world).size() == 1);
+                && texts().contains("1.20.1") && texts().contains("does not know which mods")
+                && worlds.backups(world).size() == 1);
         client.context.takeScreenshot("world-warning-version");
         client.click("Back Up and Play");
         waitFor(() -> client.screen().equals("ConfirmScreen"));

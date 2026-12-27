@@ -36,7 +36,7 @@ Puede elegirlo para todas las carpetas, en **Qué se sincroniza**, o solo para u
 
 - Apagar algo no borra nada. La carpeta se queda con lo que tenga, y deja de recibir y de enviar.
 - Lo que apague para todas no se puede encender en una sola.
-- **Cargar en…** y **Usar en todas** cargan el estado completo, porque lo pide usted.
+- **Cargar en…** y **Usar en todas** también lo respetan. Un estado se carga entero solo en la carpeta que lo guardó, o en una que no sincronice ninguna opción.
 
 Si más adelante cambia la versión de una carpeta, Blizzard retira lo que impediría abrirla y lo vuelve a poner cuando se pueda. Hágalo con Blizzard abierto, junto al reloj. En los launchers que no indican la versión en la carpeta, Blizzard la sabe después de abrir el juego una vez: si el primer intento falla por el mod, espere unos segundos y ábralo otra vez.
 
@@ -78,10 +78,10 @@ Un mundo compartido se juega desde todas las carpetas activadas que tengan el mo
 3. Aparecen en **Un jugador** de las demás carpetas, aunque su juego esté abierto.
 
 - **En uso:** si un mundo está abierto en otra carpeta, aparece «En uso en …» y no se puede entrar, editar ni eliminar. Se libera solo al cerrarlo, también si el juego se cierra de golpe.
-- **Antes de abrirlo** con otra versión de Minecraft, o sin alguno de los mods que añadían contenido, Minecraft avisa de lo que falta y ofrece hacer una copia.
+- **Antes de abrirlo** con otra versión de Minecraft, o sin alguno de los mods que añadían contenido, Minecraft avisa de lo que falta y ofrece hacer una copia. La primera vez que lo abre en otra carpeta, Blizzard aún no sabe qué mods usa: también avisa.
 - **Copias:** se guardan las tres últimas de cada mundo. Al recuperar una, el mundo de ahora va a **Eliminados**.
 - **Carpetas:** elija cuáles lo ven. Al eliminarlo desde Minecraft también puede quitarlo solo de esa carpeta.
-- **Devolver:** deja de compartirlo y lo mueve a la carpeta que elija, aunque no tenga el mod.
+- **Devolver:** deja de compartirlo y lo mueve a la carpeta que elija, con sus copias, aunque no tenga el mod.
 - **Eliminar:** lo quita de todas. Queda 30 días en **Eliminados**.
 - Las carpetas sin el mod, que son otras versiones, Forge, NeoForge o vanilla, no ven los mundos compartidos ni pueden compartir los suyos.
 - Lo que otros mods guardan fuera del mundo, como los mapas de JourneyMap o Xaero, no se comparte.

@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -42,6 +43,8 @@ public final class Worlds {
     private static final String LOCK = ".in-use";
     private static final String TEMP = ".tmp";
     private static final int SHORT_ID = 8;
+    /** Before any time. */
+    private static final long NO_LEVEL = Long.MIN_VALUE;
     /** Who is using a world while it is moved or copied outside the game. */
     public static final String PROGRAM = "Blizzard";
 
@@ -67,7 +70,11 @@ public final class Worlds {
         }
         try (DirectoryStream<Path> places = Files.newDirectoryStream(hub.worlds())) {
             for (Path place : places) {
-                find(place.getFileName().toString()).ifPresent(worlds::add);
+                try {
+                    find(place.getFileName().toString()).ifPresent(worlds::add);
+                } catch (IOException | DirectoryIteratorException e) {
+                    // It has just been deleted, or it cannot be read. That must not hide the rest.
+                }
             }
         }
         worlds.sort(Comparator.comparingLong((World world) -> world.info() == null ? -1 : world.info().lastPlayed())
@@ -106,19 +113,27 @@ public final class Worlds {
         }
     }
 
-    /** Null if there is none. There are several while the game converts a world, or if that was interrupted. */
+    /**
+     * Null if there is none. There are several while the game converts a world, or if that was interrupted. The
+     * recorded one is not the world if the game had already taken its level.dat away.
+     */
     private static Path folder(Path place, String recorded) throws IOException {
         List<Path> folders = new ArrayList<>();
+        Path known = null;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(place, file ->
                 Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS))) {
             for (Path file : files) {
                 if (file.getFileName().toString().equals(recorded)) {
-                    return file;
+                    if (changed(file) != NO_LEVEL) {
+                        return file;
+                    }
+                    known = file;
                 }
                 folders.add(file);
             }
         }
-        return folders.stream().max(Comparator.comparingLong(Worlds::changed)).orElse(null);
+        Path latest = folders.stream().max(Comparator.comparingLong(Worlds::changed)).orElse(null);
+        return known == null || changed(latest) != NO_LEVEL ? latest : known;
     }
 
     /** One without a level.dat goes before any other. */
@@ -126,7 +141,7 @@ public final class Worlds {
         try {
             return Files.getLastModifiedTime(folder.resolve("level.dat")).toMillis();
         } catch (IOException e) {
-            return Long.MIN_VALUE;
+            return NO_LEVEL;
         }
     }
 
@@ -198,9 +213,9 @@ public final class Worlds {
         }
         saved.hidden = saved.hidden == null ? new TreeSet<>() : new TreeSet<>(saved.hidden);
         if (saved.last != null && (saved.last.instance() == null || saved.last.name() == null
-                || saved.last.version() == null || saved.last.content() == null)) {
+                || saved.last.version() == null)) {
             saved.last = null;
-        } else if (saved.last != null) {
+        } else if (saved.last != null && saved.last.content() != null) {
             saved.last = new World.Opened(saved.last.instance(), saved.last.name(), saved.last.dataVersion(),
                     saved.last.version(), Map.copyOf(saved.last.content()));
         }
@@ -243,8 +258,8 @@ public final class Worlds {
     // Sharing.
 
     /**
-     * Shares a world of an instance, which must be closed, after making a copy of it. At any moment, the whole world is in one of the two
-     * places, or in both.
+     * Shares a world of an instance, which must be closed, after making a copy of it. At any moment, the whole world
+     * is in one of the two places, or in both.
      */
     public World share(Path world, Progress progress) throws IOException {
         long size = files.size(world);
@@ -262,6 +277,7 @@ public final class Worlds {
                 try (WorldFiles.AutoLock session = files.lockSession(world)) {
                     backups.make(world, id, (done, total) -> progress.at(done, sameDisk ? total : 2 * total));
                 }
+                cleanTemps();
                 if (!hub.locked(() -> moveIn(world, id))) {
                     files.needSpace(hub.worlds(), size);
                     copyIn(world, id, sameDisk ? progress : (done, total) -> progress.at(total + done, 2 * total));
@@ -293,7 +309,9 @@ public final class Worlds {
             files.delete(place);
             return false;
         } catch (IOException e) {
-            tidy(place, e);
+            if (Files.exists(world)) {
+                tidy(place, e);
+            }
             throw e;
         }
     }
@@ -310,17 +328,14 @@ public final class Worlds {
                 throw e;
             }
             try {
-                // First, so that the game never shows what is left of it.
-                for (String level : WorldFiles.LEVEL) {
-                    files.deleteFile(world.resolve(level));
-                }
+                // First, so that the game never shows what is left of it. Until the last one goes, it is still whole.
+                files.deleteFile(world.resolve("level.dat_old"));
+                files.deleteFile(world.resolve("level.dat"));
             } catch (IOException e) {
-                if (Files.exists(world.resolve(WorldFiles.LEVEL.get(0)))) {
-                    // Otherwise it would be in both places.
-                    files.move(hub.worlds().resolve(id), temp);
-                    tidy(temp, e);
-                    throw e;
-                }
+                // Otherwise it would be in both places.
+                files.move(hub.worlds().resolve(id), temp);
+                tidy(temp, e);
+                throw e;
             }
         }
         try {
@@ -330,10 +345,40 @@ public final class Worlds {
         }
     }
 
-    private static String record(Path world) {
+    private String record(Path world) {
         Saved saved = new Saved();
         saved.folder = world.getFileName().toString();
+        saved.last = origin(world).orElse(null);
         return GSON.toJson(saved);
+    }
+
+    /** The instance that has a world, although only its game knows with which mods. */
+    private Optional<World.Opened> origin(Path world) {
+        Path gameDir = world.toAbsolutePath().normalize().getParent().getParent();
+        try {
+            Optional<InstanceRecord> instance = gameDir == null ? Optional.empty() : new Instances(hub).find(gameDir);
+            if (instance.isEmpty()) {
+                return Optional.empty();
+            }
+            WorldInfo info = WorldInfo.read(world);
+            return Optional.of(new World.Opened(instance.get().id, instance.get().name, info.dataVersion(),
+                    info.version(), null));
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    private interface Step {
+        void run() throws IOException;
+    }
+
+    /** What is left if it fails does not harm, and another time deletes it. */
+    private static void tryTo(Step step) {
+        try {
+            step.run();
+        } catch (IOException | DirectoryIteratorException e) {
+            // Another program has one of the files open.
+        }
     }
 
     /** Deletes what is not going to be used, without hiding why. */
@@ -363,35 +408,56 @@ public final class Worlds {
         return hub.worlds().resolve("." + id + TEMP);
     }
 
-    /** Deletes what other times left because the program was stopped. The shared folder must be locked. */
-    private void clean() throws IOException {
+    private List<Path> inWorlds() throws IOException {
         List<Path> found = new ArrayList<>();
         try (DirectoryStream<Path> places = Files.newDirectoryStream(hub.worlds())) {
             places.forEach(found::add);
         }
-        for (Path file : found) {
+        return found;
+    }
+
+    /** Deletes the copies that were not finished because the program was stopped. It may take long. */
+    private void cleanTemps() throws IOException {
+        for (Path file : inWorlds()) {
             String name = file.getFileName().toString();
-            if (isId(name) && Files.isDirectory(file) && folder(file, null) == null) {
-                files.delete(file);
-            } else if (name.startsWith(".") && name.endsWith(TEMP)) {
+            if (name.startsWith(".") && name.endsWith(TEMP)) {
                 String id = name.substring(1, name.length() - TEMP.length());
-                if (isId(id) && WorldUse.owner(lock(id)).isEmpty()) {
+                tryTo(() -> {
+                    if (isId(id) && WorldUse.owner(lock(id)).isEmpty()) {
+                        files.delete(file);
+                    }
+                });
+            }
+        }
+    }
+
+    /** Deletes what else other times left. The shared folder must be locked. */
+    private void clean() throws IOException {
+        List<Path> found = inWorlds();
+        for (Path file : found) {
+            tryTo(() -> {
+                if (isId(file.getFileName().toString()) && Files.isDirectory(file) && folder(file, null) == null) {
                     files.delete(file);
                 }
-            }
+            });
         }
         for (Path file : found) {
             String name = file.getFileName().toString();
             if (name.startsWith(".") && name.endsWith(LOCK)) {
                 String id = name.substring(1, name.length() - LOCK.length());
-                if (isId(id) && !Files.exists(hub.worlds().resolve(id)) && WorldUse.owner(file).isEmpty()) {
-                    files.deleteFile(file);
-                }
+                tryTo(() -> {
+                    if (isId(id) && !Files.exists(hub.worlds().resolve(id)) && WorldUse.owner(file).isEmpty()) {
+                        files.deleteFile(file);
+                    }
+                });
             }
         }
     }
 
-    /** Stops sharing a world, which becomes one of an instance, like its copies. Returns where it is. */
+    /**
+     * Stops sharing a world, which becomes one of an instance, and returns where it is. Its copies go with it, but
+     * those that cannot are still in {@link #backups}.
+     */
     public Path giveBack(World world, Path gameDir, Progress progress) throws IOException {
         Path saves = gameDir.resolve("saves");
         try (WorldUse use = use(world, PROGRAM)) {
@@ -403,13 +469,15 @@ public final class Worlds {
                 cleanSaves(saves, world.id());
             }
             Path target = free(saves, folder.getFileName().toString());
+            // Only used if it is in another disk.
+            long total = size + backups.size(world.id());
             try {
                 files.move(folder, target);
             } catch (AtomicMoveNotSupportedException e) {
-                files.needSpace(saves, size);
+                files.needSpace(saves, total);
                 Path copy = temp.resolve(folder.getFileName().toString());
                 try {
-                    files.copy(folder, copy, progress);
+                    files.copy(folder, copy, (done, all) -> progress.at(done, total));
                     files.move(copy, target);
                 } catch (IOException other) {
                     tidy(temp, other);
@@ -424,14 +492,16 @@ public final class Worlds {
                     tidy(temp, other);
                     throw other;
                 }
-                files.delete(temp);
-                files.delete(temp(world.id()));
             }
-            hub.locked(() -> {
+            // The world is already there: nothing of this is a reason to say that it is not.
+            tryTo(() -> files.delete(temp));
+            tryTo(() -> files.delete(temp(world.id())));
+            tryTo(() -> hub.locked(() -> {
                 leave(world.id());
                 return null;
-            });
-            backups.giveBack(world.id(), folder.getFileName().toString(), gameDir);
+            }));
+            tryTo(() -> backups.giveBack(world.id(), folder.getFileName().toString(), gameDir,
+                    (done, all) -> progress.at(size + done, total)));
             return target;
         }
     }
@@ -441,9 +511,11 @@ public final class Worlds {
             for (Path file : left) {
                 String name = file.getFileName().toString();
                 String id = name.substring(".blizzard-".length(), name.length() - TEMP.length());
-                if (id.equals(own) || isId(id) && WorldUse.owner(lock(id)).isEmpty()) {
-                    files.delete(file);
-                }
+                tryTo(() -> {
+                    if (id.equals(own) || isId(id) && WorldUse.owner(lock(id)).isEmpty()) {
+                        files.delete(file);
+                    }
+                });
             }
         }
     }

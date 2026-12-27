@@ -280,8 +280,11 @@ final class WorldsView extends ListSection<Item> implements WorldRow.Actions {
 
     private void giveBack(World world, Folder folder) {
         showNotice("", false);
-        copy(texts.get("worlds.returning", name(world)), progress -> model.giveBack(world, folder, progress),
-                done -> showNotice(texts.get("worlds.returned", name(world), folder.name()), false),
+        copy(texts.get("worlds.returning", name(world)), progress -> {
+                    model.giveBack(world, folder, progress);
+                    return model.backups(world);
+                }, left -> showNotice(texts.get("worlds.returned", name(world), folder.name()) + (left.isEmpty() ? ""
+                        : " " + texts.get("worlds.returned.copies", left.getFirst().file().getParent())), false),
                 this::showProblem);
     }
 

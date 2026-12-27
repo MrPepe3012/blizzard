@@ -33,6 +33,9 @@ import java.util.function.Predicate;
 public class WorldsModel {
     private static final Duration IN_THE_TRASH = Duration.ofDays(30);
 
+    /** The size of a world that has been in use since the program began. */
+    public static final long UNKNOWN = -1;
+
     /** Why a folder does not see the shared worlds, or why one of its worlds cannot be shared. */
     public enum Reason {
         NO_MOD,
@@ -51,6 +54,7 @@ public class WorldsModel {
     /**
      * A shared world.
      *
+     * @param size   or {@link #UNKNOWN}
      * @param user   the name of the folder that is using it, or null
      * @param seenBy the names of the folders whose game shows it
      * @param icon   null if it has none
@@ -112,8 +116,14 @@ public class WorldsModel {
         List<Item> items = new ArrayList<>();
         for (World world : found) {
             try {
+                String user = worlds.usedBy(world).orElse(null);
                 Measured measured = sizes.get(world.id());
-                if (measured == null || !measured.folder().equals(world.folder())
+                if (user != null) {
+                    // Files that are open here could not be moved by the one that uses them.
+                    if (measured == null) {
+                        measured = new Measured(null, world.folder(), UNKNOWN);
+                    }
+                } else if (measured == null || !measured.folder().equals(world.folder())
                         || measured.info() == null || !measured.info().equals(world.info())) {
                     measured = new Measured(world.info(), world.folder(), worlds.size(world));
                 }
@@ -121,7 +131,7 @@ public class WorldsModel {
                 List<String> seenBy = places.stream().filter(place -> place.reason() == null
                         && !world.hiddenFrom().contains(place.folder().id())).map(place -> place.folder().name())
                         .toList();
-                items.add(new Item(world, measured.size(), worlds.usedBy(world).orElse(null), seenBy,
+                items.add(new Item(world, measured.size(), user, seenBy,
                         icon(world.folder().resolve("icon.png"))));
             } catch (NoSuchFileException e) {
                 // It has just been deleted, or given back.

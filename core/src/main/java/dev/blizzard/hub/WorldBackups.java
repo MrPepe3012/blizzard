@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
@@ -71,7 +72,7 @@ final class WorldBackups {
         try {
             files.zip(world, temp, progress);
             files.move(temp, file);
-        } catch (IOException e) {
+        } catch (IOException | CancellationException e) {
             try {
                 files.deleteFile(temp);
             } catch (IOException other) {
@@ -90,7 +91,11 @@ final class WorldBackups {
     private void cleanUp(String id) throws IOException {
         try (DirectoryStream<Path> left = Files.newDirectoryStream(folder(id), "*.tmp")) {
             for (Path file : left) {
-                files.deleteFile(file);
+                try {
+                    files.deleteFile(file);
+                } catch (IOException e) {
+                    // Another program has it open. The next time.
+                }
             }
         }
     }
@@ -115,24 +120,58 @@ final class WorldBackups {
         }
     }
 
-    /** Moves those of a world to where the game has its own. */
-    void giveBack(String id, String world, Path gameDir) throws IOException {
+    /** The space that those of a world take. */
+    long size(String id) throws IOException {
+        return list(id).stream().mapToLong(Backup::size).sum();
+    }
+
+    /** Moves those of a world to where the game has its own. Those that cannot go stay. */
+    void giveBack(String id, String world, Path gameDir, Progress progress) throws IOException {
+        IOException failure = null;
+        long total = size(id);
+        long done = 0;
         for (Backup backup : list(id)) {
-            Path target = free(gameDir.resolve("backups"), TIME.format(LocalDateTime.ofInstant(backup.time(),
-                    ZoneId.systemDefault())) + "_" + world, END);
-            files.createDirectory(target.getParent());
             try {
-                files.move(backup.file(), target);
-            } catch (AtomicMoveNotSupportedException e) {
-                files.needSpace(target.getParent(), backup.size());
-                Path temp = target.resolveSibling(target.getFileName() + ".tmp");
-                files.copyFile(backup.file(), temp, bytes -> { });
-                Files.setLastModifiedTime(temp, FileTime.from(backup.time()));
-                files.move(temp, target);
-                files.deleteFile(backup.file());
+                long before = done;
+                long[] copied = new long[1];
+                giveBack(backup, world, gameDir.resolve("backups"), bytes -> {
+                    copied[0] += bytes;
+                    progress.at(Math.min(before + copied[0], total), total);
+                });
+            } catch (IOException e) {
+                failure = e;
             }
+            done += backup.size();
+        }
+        if (failure != null) {
+            throw failure;
         }
         forget(id);
+    }
+
+    private void giveBack(Backup backup, String world, Path folder, WorldFiles.Copied copied) throws IOException {
+        Path target = free(folder, TIME.format(LocalDateTime.ofInstant(backup.time(), ZoneId.systemDefault())) + "_"
+                + world, END);
+        files.createDirectory(folder);
+        try {
+            files.move(backup.file(), target);
+        } catch (AtomicMoveNotSupportedException e) {
+            Path temp = target.resolveSibling(target.getFileName() + ".tmp");
+            files.deleteFile(temp);
+            try {
+                files.copyChecked(backup.file(), temp, copied);
+                Files.setLastModifiedTime(temp, FileTime.from(backup.time()));
+                files.move(temp, target);
+            } catch (IOException other) {
+                try {
+                    files.deleteFile(temp);
+                } catch (IOException another) {
+                    other.addSuppressed(another);
+                }
+                throw other;
+            }
+            files.deleteFile(backup.file());
+        }
     }
 
     /** Writes what a copy has in a folder that does not exist, and returns the world. */

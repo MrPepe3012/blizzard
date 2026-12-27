@@ -139,7 +139,8 @@ public final class SharedWorlds {
             World world = world(folder);
             WorldChanges changes = WorldChanges.between(world,
                     SharedConstants.getCurrentVersion().dataVersion().version(),
-                    namespace -> ModContent.mod(namespace).isPresent());
+                    instance(hub()).map(instance -> instance.id).orElse(""),
+                    ModContent::isHere);
             if (changes.isEmpty()) {
                 return false;
             }

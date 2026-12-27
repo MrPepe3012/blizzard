@@ -40,8 +40,22 @@ final class ModContent {
         }
     }
 
+    /**
+     * Whether the content that a mod added is also here. Other mods often have files for that namespace too, to be
+     * compatible with it, so those say nothing.
+     */
+    static boolean isHere(String namespace, String mod) {
+        return FabricLoader.getInstance().isModLoaded(namespace) || has(BuiltInRegistries.BLOCK, namespace)
+                || has(BuiltInRegistries.ITEM, namespace) || FabricLoader.getInstance().getAllMods().stream()
+                        .anyMatch(loaded -> loaded.getMetadata().getName().equals(mod));
+    }
+
+    private static boolean has(Registry<?> registry, String namespace) {
+        return registry.keySet().stream().anyMatch(key -> key.getNamespace().equals(namespace));
+    }
+
     /** The mod that adds some content, if it is loaded. Its id is not always the namespace. */
-    static Optional<ModContainer> mod(String namespace) {
+    private static Optional<ModContainer> mod(String namespace) {
         FabricLoader loader = FabricLoader.getInstance();
         return loader.getModContainer(namespace).or(() -> loader.getAllMods().stream()
                 .filter(mod -> mod.findPath("assets/" + namespace).isPresent()

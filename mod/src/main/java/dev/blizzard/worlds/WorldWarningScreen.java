@@ -40,7 +40,8 @@ final class WorldWarningScreen extends Screen {
 
     /** The caller must be using the world until one of the two runs. */
     WorldWarningScreen(World world, WorldChanges changes, Runnable play, Runnable cancel) {
-        super(Component.translatable("blizzard.world.warning.title", world.name()));
+        super(Component.translatable(changes.fromVersion() == null && changes.missingMods().isEmpty()
+                ? "blizzard.world.warning.title.unknown" : "blizzard.world.warning.title", world.name()));
         this.world = world;
         this.changes = changes;
         this.play = play;
@@ -114,6 +115,12 @@ final class WorldWarningScreen extends Screen {
                 message.append("\n\n");
             }
             message.append(Component.translatable("blizzard.world.warning.mods", mods()));
+        }
+        if (changes.unknownMods()) {
+            if (changes.fromVersion() != null) {
+                message.append("\n\n");
+            }
+            message.append(Component.translatable("blizzard.world.warning.unknown_mods"));
         }
         return message;
     }

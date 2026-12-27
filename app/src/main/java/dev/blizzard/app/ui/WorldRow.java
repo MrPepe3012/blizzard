@@ -1,5 +1,6 @@
 package dev.blizzard.app.ui;
 
+import dev.blizzard.app.WorldsModel;
 import dev.blizzard.app.WorldsModel.Icon;
 import dev.blizzard.app.WorldsModel.Item;
 import dev.blizzard.hub.World;
@@ -37,6 +38,7 @@ final class WorldRow extends ListRow<Item> {
     private final List<Button> buttons = new ArrayList<>();
     private final Button back;
     private final Button delete;
+    private static final String SEPARATOR = " · ";
     /** The one whose picture has been asked for. */
     private Icon shown;
 
@@ -66,7 +68,9 @@ final class WorldRow extends ListRow<Item> {
     void show(Item item, boolean first, boolean last) {
         String called = WorldsView.name(item.world());
         setText(name, called);
-        setText(detail, texts.size(item.size()) + detail(item));
+        String details = detail(item);
+        setText(detail, item.size() != WorldsModel.UNKNOWN ? texts.size(item.size()) + details
+                : details.substring(Math.min(SEPARATOR.length(), details.length())));
         boolean damaged = item.world().info() == null;
         detail.getStyleClass().setAll("label", "detail", item.user() != null ? "on" : damaged ? "error" : "dim");
         setAccessibleText(called + ", " + detail.getText());
@@ -86,18 +90,20 @@ final class WorldRow extends ListRow<Item> {
         }
     }
 
+    /** What goes after the size. */
     private String detail(Item item) {
         World world = item.world();
         if (item.user() != null) {
-            return " · " + (item.user().equals(Worlds.PROGRAM) ? texts.get("worlds.copying")
+            return SEPARATOR + (item.user().equals(Worlds.PROGRAM) ? texts.get("worlds.copying")
                     : texts.get("worlds.inUse", item.user()));
         }
         if (world.info() == null) {
-            return " · " + texts.get("worlds.damaged");
+            return SEPARATOR + texts.get("worlds.damaged");
         }
-        String played = (world.last() == null ? "" : " · " + texts.get("worlds.playedIn", world.last().name()))
+        String played = (world.last() == null || world.info().lastPlayed() == 0 ? ""
+                : SEPARATOR + texts.get("worlds.playedIn", world.last().name()))
                 + (world.info().lastPlayed() == 0 ? ""
-                        : " · " + texts.day(Instant.ofEpochMilli(world.info().lastPlayed())));
-        return played + (item.seenBy().isEmpty() ? " · " + texts.get("worlds.unseen") : "");
+                        : SEPARATOR + texts.day(Instant.ofEpochMilli(world.info().lastPlayed())));
+        return played + (item.seenBy().isEmpty() ? SEPARATOR + texts.get("worlds.unseen") : "");
     }
 }

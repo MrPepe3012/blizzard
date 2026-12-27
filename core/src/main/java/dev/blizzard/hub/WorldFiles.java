@@ -253,6 +253,13 @@ class WorldFiles {
         }
     }
 
+    /** Copies a file, and fails if the copy is not the same. */
+    void copyChecked(Path from, Path to, Copied copied) throws IOException {
+        if (!MessageDigest.isEqual(copyFile(from, to, copied), digestOf(to))) {
+            throw new IOException("The copy is not the same: " + to);
+        }
+    }
+
     private static byte[] digestOf(Path file) throws IOException {
         MessageDigest digest = digest();
         try (FileChannel in = FileChannel.open(file, StandardOpenOption.READ)) {

@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,6 +100,176 @@ class WorldsTest {
         assertEquals(Set.of("a"), worlds.list().get(0).hiddenFrom());
         Files.move(converted, world);
         assertEquals(List.of("Mundo"), names());
+    }
+
+    /** The game empties the old one of its level.dat before it moves it away, which on Windows can fail. */
+    @Test
+    void aConversionThatStoppedHalfwayIsNotADamagedWorld() throws IOException {
+        for (boolean both : new boolean[] {true, false}) {
+            World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+            Path old = world.folder();
+            Files.copy(old.resolve("level.dat"), old.resolve("level.dat_old"));
+            Path converted = TestWorlds.create(old.resolveSibling("Mundo upgraded"));
+            List<String> whole = content(converted);
+            // It deletes them in this order.
+            Files.delete(old.resolve("level.dat"));
+            if (both) {
+                Files.delete(old.resolve("level.dat_old"));
+            }
+            World now = worlds.find(world.id()).orElseThrow();
+            assertEquals(converted, now.folder());
+            Path back = worlds.giveBack(now, temp.resolve("Otra"), Progress.NONE);
+            assertEquals(whole, content(back));
+        }
+    }
+
+    @Test
+    void remembersWhereItCameFrom() throws IOException {
+        InstanceRecord pvp = new Instances(new HubFolder(root)).connect(temp.resolve("PvP"), 5023);
+        World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        assertEquals(pvp.id, world.last().instance());
+        assertEquals(pvp.name, world.last().name());
+        assertNull(world.last().content(), "nobody knows its mods yet");
+        assertNull(worlds.share(save("Desconocida", "Otro"), Progress.NONE).last());
+    }
+
+    @Test
+    void theCopiesAlsoNeedSpace() throws IOException {
+        World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        long size = worlds.size(world);
+        Worlds small = new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            long free(Path folder) {
+                return size + 1;
+            }
+        });
+        assertThrows(NoSpace.class, () -> small.giveBack(world, temp.resolve("Otra"), Progress.NONE));
+        assertEquals(List.of("Mundo"), names());
+        assertEquals(1, worlds.backups(world).size());
+        assertFalse(Files.exists(temp.resolve("Otra/saves/Mundo")));
+    }
+
+    /** Once the world is there, what goes wrong with its copies is not a reason to say that it is not. */
+    @Test
+    void copiesThatCannotGoStay() throws IOException {
+        World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        List<String> whole = content(world.folder());
+        Worlds stuck = new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            byte[] copyFile(Path from, Path to, Copied copied) throws IOException {
+                if (to.startsWith(temp.resolve("Otra/backups"))) {
+                    throw new AccessDeniedException(to.toString());
+                }
+                return super.copyFile(from, to, copied);
+            }
+        });
+        Path back = stuck.giveBack(world, temp.resolve("Otra"), Progress.NONE);
+        assertEquals(whole, content(back));
+        assertEquals(List.of(), names());
+        assertEquals(1, worlds.backups(world).size());
+    }
+
+    @Test
+    void aCopyOfAnotherDiskIsCheckedBeforeTheOriginalIsDeleted() throws IOException {
+        World world = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        Worlds damaging = new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            byte[] copyFile(Path from, Path to, Copied copied) throws IOException {
+                byte[] digest = super.copyFile(from, to, copied);
+                if (to.startsWith(temp.resolve("Otra/backups"))) {
+                    Files.write(to, new byte[(int) Files.size(to)]);
+                }
+                return digest;
+            }
+        });
+        damaging.giveBack(world, temp.resolve("Otra"), Progress.NONE);
+        assertEquals(1, worlds.backups(world).size());
+        try (Stream<Path> given = Files.list(temp.resolve("Otra/backups"))) {
+            assertEquals(List.of(), given.toList());
+        }
+    }
+
+    /** The game would list what is left as a world. */
+    @Test
+    void aWorldOfAnotherDiskIsNotSharedIfHalfOfItStays() throws IOException {
+        Path world = save("PvP", "Mundo");
+        Files.copy(world.resolve("level.dat"), world.resolve("level.dat_old"));
+        Worlds stuck = new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            void deleteFile(Path file) throws IOException {
+                if (file.equals(world.resolve("level.dat_old"))) {
+                    throw new AccessDeniedException(file.toString());
+                }
+                super.deleteFile(file);
+            }
+        });
+        List<String> before = content(world);
+        assertThrows(AccessDeniedException.class, () -> stuck.share(world, Progress.NONE));
+        assertEquals(before, content(world));
+        assertEquals(List.of(), names());
+    }
+
+    /** What another time left can be open in another program for long. */
+    @Test
+    void whatCannotBeCleanedDoesNotStopTheRest() throws IOException {
+        Path left = Files.createDirectories(root.resolve("worlds/." + UUID.randomUUID() + ".tmp"));
+        Path given = Files.createDirectories(temp.resolve("Otra/saves/.blizzard-" + UUID.randomUUID() + ".tmp"));
+        Worlds stuck = new Worlds(new HubFolder(root), new WorldFiles() {
+            @Override
+            void deleteFile(Path file) throws IOException {
+                if (file.equals(left) || file.equals(given)) {
+                    throw new AccessDeniedException(file.toString());
+                }
+                super.deleteFile(file);
+            }
+        });
+        World world = stuck.share(save("PvP", "Mundo"), Progress.NONE);
+        Files.write(root.resolve("backups/worlds").resolve(world.id()).resolve("a.zip.tmp"), new byte[1]);
+        assertTrue(Files.exists(stuck.giveBack(world, temp.resolve("Otra"), Progress.NONE).resolve("level.dat")));
+    }
+
+    /** As a network disk could do. */
+    @Test
+    void aMoveThatFailsAfterItIsDoneDeletesNothing() throws IOException {
+        Path world = save("PvP", "Mundo");
+        List<String> whole = content(world);
+        Worlds strange = new Worlds(new HubFolder(root), new WorldFiles() {
+            @Override
+            void move(Path from, Path to) throws IOException {
+                super.move(from, to);
+                if (from.equals(world)) {
+                    throw new IOException("Connection lost");
+                }
+            }
+        });
+        assertThrows(IOException.class, () -> strange.share(world, Progress.NONE));
+        assertEquals(whole, content(worlds.list().get(0).folder()));
+    }
+
+    @Test
+    void oneThatDisappearsDoesNotHideTheRest() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            worlds.share(save("PvP", "Mundo " + i), Progress.NONE);
+        }
+        AtomicBoolean stop = new AtomicBoolean();
+        AtomicReference<Exception> failure = new AtomicReference<>();
+        Thread reader = new Thread(() -> {
+            while (!stop.get()) {
+                try {
+                    worlds.list();
+                } catch (IOException | RuntimeException e) {
+                    failure.set(e);
+                }
+            }
+        });
+        reader.start();
+        World world = worlds.list().get(0);
+        for (int i = 0; i < 1000 && failure.get() == null; i++) {
+            world = worlds.restore(worlds.delete(world));
+        }
+        stop.set(true);
+        reader.join();
+        assertNull(failure.get());
     }
 
     @Test

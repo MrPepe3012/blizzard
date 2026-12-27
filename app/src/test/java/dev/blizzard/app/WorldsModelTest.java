@@ -104,6 +104,25 @@ class WorldsModelTest {
         assertTrue(model.read().getFirst().size() >= before + 1000);
     }
 
+    /** Looking at all the files of a world while the game moves them would get in its way. */
+    @Test
+    void doesNotMeasureAWorldInUse() throws IOException {
+        Path pvp = folder("PvP", "26.3", true);
+        TestWorlds.create(pvp, "Casa", 5, 3000);
+        World world = share("Casa");
+        try (WorldUse use = new Worlds(hub).use(world, "PvP")) {
+            assertEquals(WorldsModel.UNKNOWN, model.read().getFirst().size());
+        }
+        long before = model.read().getFirst().size();
+        assertTrue(before > 3000, before + "");
+        try (WorldUse use = new Worlds(hub).use(world, "PvP")) {
+            Files.write(world.folder().resolve("region/r.1.0.mca"), new byte[1000]);
+            Files.write(world.folder().resolve("level.dat"), new byte[1]);
+            assertEquals(before, model.read().getFirst().size());
+        }
+        assertTrue(model.read().getFirst().size() > before);
+    }
+
     @Test
     void saysWhyAWorldCannotBeShared() throws IOException {
         Path pvp = folder("PvP", "26.3", true);

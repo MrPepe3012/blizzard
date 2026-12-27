@@ -141,7 +141,7 @@ class WorldsViewTest extends ViewTest {
         show("es");
         assertEquals("Arena|Mi casa|Ciudad|Recuerdos", texts("name"));
         assertEquals("5,0 MB · Jugado en «PvP» · Hoy, 0:05", detail(0));
-        assertTrue(detail(1).startsWith("2,0 MB · 14 nov 2023"), detail(1));
+        assertTrue(detail(1).startsWith("2,0 MB · Jugado en «Survival» · 14 nov 2023"), detail(1));
         assertEquals("0,2 KB", detail(2));
         assertEquals("0,1 KB · Está dañado. Puede recuperar una copia.", detail(3));
         for (int i = 0; i < 200 && onScreen(() -> ((ImageView) row(0).lookup(".icon")).getImage() == null); i++) {
@@ -333,6 +333,29 @@ class WorldsViewTest extends ViewTest {
         assertTrue(Files.exists(gameDir("Vieja").resolve("saves/Arena/level.dat")));
         assertEquals("«Arena» está ahora en «Vieja».", text("notice"));
         assertEquals("Mi casa|Ciudad", texts("name"));
+    }
+
+    @Test
+    void givesBackWithoutItsCopies() throws Exception {
+        threeWorlds();
+        World arena = new Worlds(hub).list().getFirst();
+        // The folder for the copies of the game cannot be made.
+        Files.writeString(gameDir("PvP").resolve("backups"), "");
+        show("es");
+        pressIn(0, "back");
+        press("confirm");
+        assertTrue(Files.exists(gameDir("PvP").resolve("saves/Arena/level.dat")));
+        assertEquals("«Arena» está ahora en «PvP». No se han podido mover todas sus copias: siguen en "
+                + hub.root().resolve("backups/worlds").resolve(arena.id()) + ".", text("notice"));
+    }
+
+    @Test
+    void saysNoSizeUntilItIsKnown() throws Exception {
+        threeWorlds();
+        try (WorldUse use = new Worlds(hub).use(new Worlds(hub).list().getFirst(), "PvP")) {
+            show("es");
+            assertEquals("En uso en «PvP»", detail(0));
+        }
     }
 
     @Test
