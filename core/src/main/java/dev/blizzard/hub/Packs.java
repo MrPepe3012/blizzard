@@ -184,12 +184,19 @@ public final class Packs {
         Path real = folder.toRealPath();
         Files.walkFileTree(real, Set.of(), 1, new SimpleFileVisitor<>() {
             @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+            public FileVisitResult visitFile(Path file, BasicFileAttributes listed) {
+                BasicFileAttributes attributes = listed;
                 String name = file.getFileName().toString();
                 String key = PackPlan.key(name);
                 Path found = folder.resolve(name);
                 // The game does not accept links to files, nor other endings.
                 if (attributes.isRegularFile() && name.endsWith(ZIP)) {
+                    try {
+                        // On Windows, a folder does not know yet what has changed through a link in another one.
+                        attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    } catch (IOException e) {
+                        return visitFileFailed(key);
+                    }
                     if (listing.zips().putIfAbsent(key, new Found(found, attributes.size(),
                             attributes.lastModifiedTime().toMillis())) != null) {
                         listing.others().add(key);
@@ -207,7 +214,11 @@ public final class Packs {
                 if (file.equals(real)) {
                     throw e;
                 }
-                listing.others().add(PackPlan.key(file.getFileName().toString()));
+                return visitFileFailed(PackPlan.key(file.getFileName().toString()));
+            }
+
+            private FileVisitResult visitFileFailed(String key) {
+                listing.others().add(key);
                 return FileVisitResult.CONTINUE;
             }
         });
