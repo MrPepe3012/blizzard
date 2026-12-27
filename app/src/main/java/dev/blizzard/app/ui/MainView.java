@@ -19,12 +19,14 @@ final class MainView extends BorderPane {
     private final OptionsView options;
     private final FoldersModel model;
     private final FileWork files;
+    /** Copies from another disk take long, and nothing else should wait for them. */
+    private final FileWork screenshots = new FileWork();
     private final Texts texts;
     private final VBox sidebar = new VBox();
     private final ToggleGroup sections = new ToggleGroup();
     private boolean collecting;
 
-    MainView(FoldersView folders, OptionsView options, ScreenshotsView screenshots, FoldersModel model,
+    MainView(FoldersView folders, OptionsView options, ScreenshotsView images, FoldersModel model,
             Texts texts, FileWork files) {
         this.model = model;
         this.files = files;
@@ -34,7 +36,7 @@ final class MainView extends BorderPane {
         title.getStyleClass().add("title");
         sidebar.getChildren().addAll(title, section("nav-folders", texts.get("title"), folders),
                 section("nav-options", texts.get("options.title"), options),
-                section("nav-screenshots", texts.get("screenshots.title"), screenshots));
+                section("nav-screenshots", texts.get("screenshots.title"), images));
         sidebar.getStyleClass().add("sidebar");
         setLeft(sidebar);
         sections.getToggles().getFirst().setSelected(true);
@@ -107,18 +109,13 @@ final class MainView extends BorderPane {
         }, done -> { }, e -> { });
         if (!collecting) {
             collecting = true;
-            collectScreenshots();
+            screenshots.run(() -> {
+                while (model.collectScreenshots()) {
+                    // The rest.
+                }
+                return null;
+            }, done -> collecting = false, e -> collecting = false);
         }
         return synchronizing;
-    }
-
-    /** A few at a time, so that whatever the user does in the meantime goes first. */
-    private void collectScreenshots() {
-        files.run(model::collectScreenshots, more -> {
-            collecting = more;
-            if (more) {
-                collectScreenshots();
-            }
-        }, e -> collecting = false);
     }
 }

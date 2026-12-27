@@ -404,6 +404,10 @@ class FoldersModelTest {
         model.synchronize();
         assertTrue(options(folder).contains("fov:0.5"));
         assertFalse(row("PvP").error().isEmpty());
+        model.setSynchronized(row("PvP").folder(), false);
+        model.collectScreenshots();
+        assertEquals("", row("PvP").error());
+        model.setSynchronized(row("PvP").folder(), true);
         Files.delete(inTheWay);
         model.collectScreenshots();
         assertEquals("", row("PvP").error());

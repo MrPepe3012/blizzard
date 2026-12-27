@@ -39,12 +39,13 @@ public final class ScreenshotsModel {
         return screenshots.list();
     }
 
-    public void delete(Screenshot screenshot) throws IOException {
-        screenshots.delete(screenshot);
+    /** Moves a screenshot to the trash, and says where it is there. */
+    public Path delete(Screenshot screenshot) throws IOException {
+        return screenshots.delete(screenshot);
     }
 
-    public void restore(Screenshot screenshot) throws IOException {
-        screenshots.restore(screenshot);
+    public void restore(Screenshot screenshot, Path deleted) throws IOException {
+        screenshots.restore(screenshot, deleted);
     }
 
     public void showInFolder(Screenshot screenshot) throws IOException {

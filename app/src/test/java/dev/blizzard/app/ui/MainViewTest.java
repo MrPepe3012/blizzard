@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.blizzard.app.AppSettings;
 import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.ScreenshotsModel;
+import dev.blizzard.app.TestImages;
 import dev.blizzard.app.background.TestAutostart;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -53,6 +56,42 @@ class MainViewTest extends ViewTest {
         press("start");
         assertFalse(settings.get("startWithWindows", true));
         assertEquals(1, changes.size());
+    }
+
+    /** Copies from another disk take long. */
+    @Test
+    void collectingDoesNotStopTheRest() throws Exception {
+        samples();
+        Path taken = Files.createDirectories(gameDir("PvP 26.3").resolve("screenshots"));
+        show("es");
+        long time = hub.locked(() -> {
+            // It has to wait until this ends.
+            for (int i = 0; i < 120; i++) {
+                Files.write(taken.resolve(i + ".png"), TestImages.png(2, 1 + i));
+            }
+            long start = System.nanoTime();
+            try {
+                onScreen(main::refresh);
+                Thread.sleep(500);
+                update();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return System.nanoTime() - start;
+        });
+        assertTrue(time < 3_000_000_000L, time / 1_000_000 + " ms");
+        // Then it goes on until there are no more.
+        long end = System.nanoTime() + 20_000_000_000L;
+        while (new ScreenshotsModel(hub).read().size() < 120) {
+            assertTrue(System.nanoTime() < end, "they are not collected");
+            Thread.sleep(50);
+        }
+        // And begins again for the next one.
+        Files.write(taken.resolve("nueva.png"), TestImages.png(3, 3));
+        while (new ScreenshotsModel(hub).read().size() < 121) {
+            assertTrue(System.nanoTime() < end, "the last one is not collected");
+            update();
+        }
     }
 
     @Test

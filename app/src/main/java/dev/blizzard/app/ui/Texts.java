@@ -12,17 +12,24 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.function.Supplier;
 
 /** The texts of the app: in Spanish if the system is, else in English. */
 final class Texts {
     private final ResourceBundle bundle;
     private final DateTimeFormatter time;
     private final DateTimeFormatter hour;
+    private final Supplier<LocalDate> today;
     private final KeyNames keys;
     private final Locale locale;
 
     Texts(Locale locale) {
+        this(locale, LocalDate::now);
+    }
+
+    Texts(Locale locale, Supplier<LocalDate> today) {
         this.locale = locale;
+        this.today = today;
         keys = new KeyNames(locale);
         time = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
                 .withZone(ZoneId.systemDefault());
@@ -51,14 +58,17 @@ final class Texts {
         return time.format(instant);
     }
 
+    LocalDate today() {
+        return today.get();
+    }
+
     /** The same, but shorter for today and yesterday. */
     String day(Instant instant) {
         LocalDate day = LocalDate.ofInstant(instant, ZoneId.systemDefault());
-        LocalDate today = LocalDate.now();
-        if (day.equals(today)) {
+        if (day.equals(today())) {
             return get("today", hour.format(instant));
         }
-        return day.equals(today.minusDays(1)) ? get("yesterday", hour.format(instant)) : time(instant);
+        return day.equals(today().minusDays(1)) ? get("yesterday", hour.format(instant)) : time(instant);
     }
 
     KeyNames keys() {

@@ -23,23 +23,21 @@ class FileExplorerTest {
         Path file = Files.write(folder.resolve("2026-12-27_10.00.00.png"), new byte[1]);
         FileExplorer.show(file);
         Thread.sleep(15_000);
-        String text = look("quoted");
-        new ProcessBuilder("explorer.exe", "/select," + file).start();
+        String text = look("short path");
+        FileExplorer.show(file.toRealPath());
         Thread.sleep(8_000);
-        text += look("one argument");
-        new ProcessBuilder("explorer.exe", folder.toString()).start();
+        text += look("real path");
+        new ProcessBuilder("explorer.exe", "/select,\"" + file.toRealPath() + "\"").start();
         Thread.sleep(8_000);
-        text += look("folder");
-        text += InstallerTest.powershell("Start-Process explorer.exe -ArgumentList '" + temp + "'; Start-Sleep 6; "
-                + "whoami; query user; (Get-CimInstance Win32_Process -Filter \"name='explorer.exe'\").CommandLine");
-        text += look("from powershell");
-        org.junit.jupiter.api.Assertions.fail(text);
+        text += look("together");
+        org.junit.jupiter.api.Assertions.fail(file + "\n" + text);
     }
 
     private static String look(String name) throws Exception {
-        return "DIAG " + name + ": " + InstallerTest.powershell("Get-Process explorer | ForEach-Object {"
-                + " 'process ' + $_.Id + ' ' + $_.SessionId + ' ' + $_.MainWindowTitle }; " + WINDOWS
-                + "'window ' + $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object { 'selected ' + $_.Path } }")
+        return "DIAG " + name + ": " + InstallerTest.powershell(WINDOWS
+                + "'window ' + $_.LocationURL; 'items ' + $_.Document.Folder.Items().Count; "
+                + "'count ' + $_.Document.SelectedItems().Count; 'focused ' + $_.Document.FocusedItem.Path; "
+                + "$_.Document.SelectedItems() | ForEach-Object { 'selected ' + $_.Path } }")
                 .replaceAll("\\R", " | ") + "\n";
     }
 }

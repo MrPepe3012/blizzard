@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.Future;
 import javafx.scene.control.Button;
@@ -52,6 +53,8 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
     private final StackPane body;
     private final ScreenshotViewer viewer;
     private List<Screenshot> all;
+    /** Whether what is shown below is that they cannot be read. */
+    private boolean unreadable;
     /** Those of the chosen folder. */
     private List<Screenshot> chosen = List.of();
 
@@ -95,7 +98,15 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
 
     @Override
     Future<?> refresh() {
-        return files.run(model::read, this::show, e -> showNotice(texts.error(e), true));
+        return files.run(model::read, screenshots -> {
+            if (unreadable) {
+                showNotice("", false);
+            }
+            show(screenshots);
+        }, e -> {
+            showNotice(texts.error(e), true);
+            unreadable = true;
+        });
     }
 
     private void show(List<Screenshot> screenshots) {
@@ -201,17 +212,33 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
         showNotice("", false);
         files.run(() -> {
             try (InputStream file = Files.newInputStream(screenshot.file())) {
-                return new Image(file);
+                Image image = new Image(file);
+                return Optional.of(image).filter(read -> !read.isError());
+            } catch (OutOfMemoryError e) {
+                return Optional.<Image>empty();
             }
         }, image -> {
-            ClipboardContent copied = new ClipboardContent();
-            copied.putFiles(List.of(screenshot.file().toFile()));
-            if (!image.isError()) {
-                copied.putImage(image);
+            boolean whole = image.isPresent() && copy(screenshot, image.get());
+            if (!whole) {
+                copy(screenshot, null);
             }
-            Clipboard.getSystemClipboard().setContent(copied);
-            showNotice(texts.get("screenshots.copied"), false);
+            showNotice(texts.get(whole ? "screenshots.copied" : "screenshots.copiedFile"), false);
         }, this::showError);
+    }
+
+    /** Whether there was enough memory: the system needs its own copy of the image, which may be null. */
+    private static boolean copy(Screenshot screenshot, Image image) {
+        ClipboardContent copied = new ClipboardContent();
+        copied.putFiles(List.of(screenshot.file().toFile()));
+        if (image != null) {
+            copied.putImage(image);
+        }
+        try {
+            Clipboard.getSystemClipboard().setContent(copied);
+            return true;
+        } catch (OutOfMemoryError e) {
+            return false;
+        }
     }
 
     @Override
@@ -227,23 +254,24 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
     public void delete(Screenshot screenshot) {
         showNotice("", false);
         // It leaves at once, so that the next press is not for the same one.
+        if (chosen.size() == 1) {
+            close();
+        }
         all = all.stream().filter(other -> !other.equals(screenshot)).toList();
+        showFilters();
         showChosen();
-        files.run(() -> {
-            model.delete(screenshot);
-            return null;
-        }, done -> {
+        files.run(() -> model.delete(screenshot), deleted -> {
             showNotice(texts.get("screenshots.deleted"), false);
-            undo.setOnAction(event -> restore(screenshot));
+            undo.setOnAction(event -> restore(screenshot, deleted));
             undo.setVisible(true);
         }, this::showError);
         refresh();
     }
 
-    private void restore(Screenshot screenshot) {
+    private void restore(Screenshot screenshot, Path deleted) {
         showNotice("", false);
         files.run(() -> {
-            model.restore(screenshot);
+            model.restore(screenshot, deleted);
             return model.read();
         }, screenshots -> {
             show(screenshots);
@@ -259,6 +287,7 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
     }
 
     private void showNotice(String text, boolean error) {
+        unreadable = false;
         notice.setText(text);
         notice.getStyleClass().setAll("label", error ? "error" : "on");
         undo.setVisible(false);

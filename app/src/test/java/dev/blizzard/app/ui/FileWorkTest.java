@@ -1,7 +1,10 @@
 package dev.blizzard.app.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,14 @@ class FileWorkTest extends ViewTest {
             throw new NoClassDefFoundError("x");
         }, done -> { }, shown::set).get(10, TimeUnit.SECONDS);
         assertEquals("java.lang.NoClassDefFoundError: x", shown.get().getMessage());
+    }
+
+    @Test
+    void showingAResultMayFailToo() {
+        Future<?> showing = new FileWork().run(() -> 1, done -> {
+            throw new OutOfMemoryError("only a test");
+        }, e -> { });
+        assertThrows(ExecutionException.class, () -> showing.get(10, TimeUnit.SECONDS));
     }
 
     @Test

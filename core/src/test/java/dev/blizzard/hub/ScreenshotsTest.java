@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,9 +14,14 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -186,7 +192,7 @@ class ScreenshotsTest {
         take(pvp, "a.png", "1", 1);
         screenshots.collect(pvp);
         Screenshot shot = screenshots.list().get(0);
-        screenshots.delete(shot);
+        Path deleted = screenshots.delete(shot);
         assertThrows(NoSuchFileException.class, () -> screenshots.delete(shot));
         take(pvp, "b.png", "2", 2);
         new Screenshots(hub).collect(pvp);
@@ -194,7 +200,7 @@ class ScreenshotsTest {
         instances.remove(pvp);
         new Screenshots(hub).collect(instance("PvP"));
         assertEquals(List.of("PvP/b.png"), names());
-        screenshots.restore(shot);
+        screenshots.restore(shot, deleted);
         assertEquals(List.of(shot, screenshots.list().get(1)), screenshots.list());
     }
 
@@ -266,7 +272,200 @@ class ScreenshotsTest {
         for (InstanceRecord instance : List.of(alsoLinked, linked)) {
             screenshots.collect(instance);
         }
-        assertEquals(List.of("Alfa/a.png", "Zeta/a.png", "Alfa/b.png"), names());
+        assertEquals(List.of("Zeta/a.png", "Alfa/b.png"), names());
+        // Neither do they come back when it is on again.
+        instances.update(real, record -> record.loadOnStart = true);
+        take(real, "c.png", "3", 3);
+        screenshots.collect(real);
+        assertEquals(List.of("Zeta/a.png", "Alfa/b.png", "Zeta/c.png"), names());
+    }
+
+    @Test
+    void aDeletedOneDoesNotComeBackFromASharedFolder() throws IOException {
+        Path outside = Files.createDirectories(temp.resolve("fuera"));
+        InstanceRecord pvp = instance("PvP");
+        Files.createSymbolicLink(folder(pvp), outside);
+        take(pvp, "a.png", "1", 1);
+        take(pvp, "b.png", "2", 2);
+        screenshots.collect(pvp);
+        screenshots.delete(screenshots.list().get(0));
+        InstanceRecord anarchy = instance("Anarchy");
+        Files.createSymbolicLink(folder(anarchy), outside);
+        take(pvp, "c.png", "3", 3);
+        for (InstanceRecord instance : instances.list()) {
+            screenshots.collect(instance);
+        }
+        assertEquals(List.of("PvP/b.png", "Anarchy/c.png"), names());
+        instances.remove(pvp);
+        new Screenshots(hub).collect(anarchy);
+        assertEquals(List.of("PvP/b.png", "Anarchy/c.png"), names());
+    }
+
+    /** As when another program has the copy open. */
+    @Test
+    void oneThatCannotBeMovedDoesNotStopTheOthers() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        for (int i = 0; i < 6; i++) {
+            take(pvp, i + ".png", "" + i, i);
+        }
+        Screenshots failing = new Screenshots(hub, (source, target) -> {
+            throw new IOException("another disk");
+        }, (source, target) -> {
+            if (!source.endsWith("2.png")) {
+                Screenshots.copy(source, target);
+            }
+        });
+        assertThrows(IOException.class, () -> failing.collect(pvp));
+        assertEquals(List.of("PvP/0.png", "PvP/1.png", "PvP/3.png", "PvP/4.png", "PvP/5.png"), names());
+        take(pvp, "6.png", "6", 6);
+        assertThrows(IOException.class, () -> failing.collect(pvp));
+        assertEquals(6, names().size());
+        screenshots.delete(screenshots.list().get(0));
+        screenshots.collect(pvp);
+        assertEquals(List.of("PvP/1.png", "PvP/2.png", "PvP/3.png", "PvP/4.png", "PvP/5.png", "PvP/6.png"), names());
+        assertEquals(List.of("PvP"), folders());
+    }
+
+    private List<String> folders() throws IOException {
+        try (var files = Files.list(hub.root().resolve("screenshots"))) {
+            return files.map(file -> file.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    /** On Windows, a file that is open cannot be moved or deleted, not even with another name. */
+    @Test
+    void collectsAndKeepsOneThatIsOpen() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        Path file = take(pvp, "a.png", "1", 1);
+        try (var open = new FileInputStream(file.toFile())) {
+            assertEquals(0x89, open.read());
+            screenshots.collect(pvp);
+            Path other = take(pvp, "b.png", "2", 2);
+            try (var alsoOpen = new FileInputStream(other.toFile())) {
+                assertEquals(0x89, alsoOpen.read());
+                screenshots.collect(pvp);
+            }
+        }
+        assertEquals(List.of("PvP/a.png", "PvP/b.png"), names());
+        assertEquals(List.of("PvP"), folders());
+    }
+
+    /** The computer was turned off before it could write down what it had collected. */
+    @Test
+    void doesNotRepeatThemAfterAnInterruption() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        take(pvp, "a.png", "1", 1);
+        boolean[] interrupted = new boolean[1];
+        Screenshots dying = new Screenshots(hub, (source, target) -> {
+            Files.createLink(target, source);
+            interrupted[0] = true;
+            throw new IllegalStateException("off");
+        }, Screenshots::copy);
+        assertThrows(IllegalStateException.class, () -> dying.collect(pvp));
+        assertTrue(interrupted[0]);
+        screenshots.collect(pvp);
+        assertEquals(List.of("PvP/a.png"), names());
+        assertEquals(List.of("PvP"), folders().stream().filter(name -> !name.endsWith(".tmp")).toList());
+    }
+
+    /** Some disks, such as those with exFAT, do not change the date of a folder when it gets another file. */
+    @Test
+    void noticesNewOnesWithoutTheDateOfTheFolder() throws IOException {
+        long[] time = {0};
+        screenshots.clock = () -> time[0];
+        InstanceRecord pvp = instance("PvP");
+        FileTime old = FileTime.from(NOW.minusSeconds(3600));
+        take(pvp, "a.png", "1", 30);
+        Files.setLastModifiedTime(folder(pvp), old);
+        screenshots.collect(pvp);
+        take(pvp, "b.png", "2", 20);
+        Files.setLastModifiedTime(folder(pvp), old);
+        time[0] = Duration.ofSeconds(31).toNanos();
+        screenshots.collect(pvp);
+        assertEquals(2, names().size());
+    }
+
+    /** The other program collected it, and the user deleted it, while this one was still copying. */
+    @Test
+    void remembersWhatAnotherProgramHasCollected() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        take(pvp, "a.png", "1", 1);
+        screenshots.collect(pvp);
+        take(pvp, "b.png", "2", 2);
+        Screenshots slow = new Screenshots(hub, (source, target) -> {
+            throw new IOException("another disk");
+        }, (source, target) -> {
+            Screenshots.copy(source, target);
+            take(pvp, "c.png", "3", 0);
+            screenshots.collect(pvp);
+            screenshots.delete(screenshots.list().get(0));
+        });
+        slow.collect(pvp);
+        screenshots.collect(pvp);
+        new Screenshots(hub).collect(pvp);
+        assertEquals(List.of("PvP/a.png", "PvP/b.png"), names());
+    }
+
+    @Test
+    void twoProgramsAtOnce() throws Exception {
+        InstanceRecord pvp = instance("PvP");
+        for (int i = 0; i < 300; i++) {
+            take(pvp, i + ".png", "" + i, i);
+        }
+        List<Callable<Void>> programs = Collections.nCopies(3, () -> {
+            Screenshots program = new Screenshots(hub);
+            while (program.collect(pvp)) {
+                // The rest.
+            }
+            return null;
+        });
+        ExecutorService threads = Executors.newFixedThreadPool(3);
+        for (var program : threads.invokeAll(programs)) {
+            program.get();
+        }
+        threads.shutdown();
+        assertEquals(300, names().size());
+        assertEquals(List.of("PvP"), folders());
+    }
+
+    @Test
+    void theTrashKeepsBothWithTheSameName() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        Path file = take(pvp, "a.png", "1", 5);
+        screenshots.collect(pvp);
+        Screenshot first = screenshots.list().get(0);
+        Path deletedFirst = screenshots.delete(first);
+        Files.delete(file);
+        screenshots.collect(pvp);
+        take(pvp, "a.png", "otra", 1);
+        screenshots.collect(pvp);
+        Screenshot second = screenshots.list().get(0);
+        Path deletedSecond = screenshots.delete(second);
+        screenshots.restore(first, deletedFirst);
+        assertArrayEquals(image("1"), Files.readAllBytes(first.file()));
+        screenshots.restore(second, deletedSecond);
+        assertEquals(List.of("PvP/a (2).png", "PvP/a.png"), names());
+    }
+
+    @Test
+    void oneThatCannotBeDeletedDoesNotStopTheTrash() throws IOException {
+        InstanceRecord pvp = instance("PvP");
+        for (int i = 0; i < 4; i++) {
+            take(pvp, i + ".png", "" + i, i);
+        }
+        screenshots.collect(pvp);
+        for (Screenshot shot : screenshots.list()) {
+            Path deleted = screenshots.delete(shot);
+            if (deleted.endsWith("1.png")) {
+                Files.delete(deleted);
+                Files.createDirectories(deleted.resolve("no vacía"));
+            }
+        }
+        screenshots.emptyTrash(Instant.now().plusSeconds(60));
+        try (var files = Files.walk(hub.root().resolve("trash"))) {
+            assertEquals(List.of("1.png.deleted"), files.filter(Files::isRegularFile)
+                    .map(file -> file.getFileName().toString()).toList());
+        }
     }
 
     /** The other one is not synchronized. */
@@ -316,13 +515,13 @@ class ScreenshotsTest {
         take(pvp, "a.png", "1", 60 * 24 * 90);
         screenshots.collect(pvp);
         Screenshot shot = screenshots.list().get(0);
-        screenshots.delete(shot);
+        Path deleted = screenshots.delete(shot);
         // It is an old screenshot, but it has just been deleted.
         screenshots.emptyTrash(Instant.now().minusSeconds(60));
-        screenshots.restore(shot);
-        screenshots.delete(shot);
+        screenshots.restore(shot, deleted);
+        Path again = screenshots.delete(shot);
         screenshots.emptyTrash(Instant.now().plusSeconds(60));
-        assertThrows(NoSuchFileException.class, () -> screenshots.restore(shot));
+        assertThrows(NoSuchFileException.class, () -> screenshots.restore(shot, again));
         assertTrue(Files.exists(folder(pvp).resolve("a.png")));
         try (var files = Files.walk(hub.root().resolve("trash"))) {
             assertEquals(0, files.filter(Files::isRegularFile).count());

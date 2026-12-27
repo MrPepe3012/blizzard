@@ -32,7 +32,7 @@ final class FileWork {
                 try {
                     handler.run();
                     handled.complete(null);
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | Error e) {
                     handled.completeExceptionally(e);
                     throw e;
                 }

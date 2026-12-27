@@ -1,6 +1,7 @@
 package dev.blizzard.app.ui;
 
 import dev.blizzard.hub.Screenshot;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -23,6 +24,7 @@ final class ScreenshotGrid extends ListView<List<Screenshot>> {
     private final Thumbnails thumbnails;
     private final Consumer<Screenshot> onOpen;
     private List<Screenshot> screenshots = List.of();
+    private LocalDate day;
     private int columns = 1;
     private double tileWidth = TILE;
 
@@ -56,7 +58,11 @@ final class ScreenshotGrid extends ListView<List<Screenshot>> {
         if (!latest.equals(screenshots)) {
             screenshots = latest;
             fill();
+        } else if (!texts.today().equals(day)) {
+            // What was "today" is not any more.
+            refresh();
         }
+        day = texts.today();
     }
 
     /** What was at the top stays there, unless it was the first one: then the new ones are shown. */

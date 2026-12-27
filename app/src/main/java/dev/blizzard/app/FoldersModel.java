@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /** The Minecraft folders that the user has added, and what is done with them. */
@@ -91,7 +92,7 @@ public final class FoldersModel {
     private final GameFolder reader = new GameFolder();
     private final Map<String, String> errors = new HashMap<>();
     private final Screenshots screenshots;
-    private final Map<String, String> screenshotErrors = new HashMap<>();
+    private final Map<String, String> screenshotErrors = new ConcurrentHashMap<>();
 
     /** {@code isOpen} tells whether the game of a folder is open. */
     public FoldersModel(HubFolder hub, ModInstaller installer, Predicate<Path> isOpen) {
@@ -284,7 +285,8 @@ public final class FoldersModel {
     }
 
     /**
-     * Brings the new screenshots of the synchronized folders.
+     * Brings the new screenshots of the synchronized folders. It may take long, so it can run at the same time as
+     * everything else, but only once.
      *
      * @return whether there are more
      */
@@ -292,6 +294,7 @@ public final class FoldersModel {
         boolean more = false;
         for (InstanceRecord record : instances.list()) {
             if (!record.loadOnStart) {
+                screenshotErrors.remove(record.id);
                 continue;
             }
             try {

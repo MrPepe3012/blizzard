@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 
 /**
  * The screenshots of every instance, in a folder for each one. They stay in the instance too: deleting one does not
@@ -44,11 +45,24 @@ public final class Screenshots {
         String name;
         /** Where the instance is, in case it gets another ID. */
         String path;
+        /** The folder that has the screenshots, which several instances may share. */
+        String source;
         /** The screenshots that have already been collected, and may have been deleted since. */
         Set<String> seen = new LinkedHashSet<>();
     }
 
     private record AlbumFolder(Path path, Album album) {
+    }
+
+    /** Puts an image in Blizzard with its final name. */
+    @FunctionalInterface
+    private interface Placing {
+        /** Returns whether it has done it. */
+        boolean place(Found image, Path target) throws IOException;
+    }
+
+    /** What a folder was like when it was listed, and when that was. */
+    private record Listing(FileTime changed, long time) {
     }
 
     private record Found(Path file, FileTime time, long size) {
@@ -71,6 +85,8 @@ public final class Screenshots {
             new byte[] {0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xAE, 0x42, 0x60, (byte) 0x82}).asReadOnlyBuffer();
     /** Some disks only remember even seconds. */
     private static final Duration RECENT = Duration.ofSeconds(5);
+    /** Some disks do not change the date of a folder when it gets another file. */
+    private static final Duration LIST_AGAIN = Duration.ofSeconds(30);
     private static final Duration UNFINISHED = Duration.ofMinutes(1);
     private static final int MAX_NAME = 80;
 
@@ -78,8 +94,9 @@ public final class Screenshots {
     private final Instances instances;
     private final Transfer link;
     private final Transfer copy;
-    /** When the folders that have nothing new had changed for the last time. */
-    private final Map<Path, FileTime> unchanged = new HashMap<>();
+    /** The folders that have nothing new. */
+    private final Map<Path, Listing> unchanged = new HashMap<>();
+    LongSupplier clock = System::nanoTime;
 
     public Screenshots(HubFolder folder) {
         this(folder, (source, target) -> Files.createLink(target, source), Screenshots::copy);
@@ -109,15 +126,16 @@ public final class Screenshots {
         }
         Path real = source.toRealPath();
         FileTime changed = Files.getLastModifiedTime(real);
-        if (changed.equals(unchanged.get(real)) || !real.equals(gameDir.toRealPath().resolve("screenshots"))
+        if (hasNothingNew(real, changed) || !real.equals(gameDir.toRealPath().resolve("screenshots"))
                 && belongsToAnother(real, instance)) {
             return false;
         }
         // Files may still arrive within the same tick of the clock of the disk.
         boolean quiet = changed.toInstant().isBefore(Instant.now().minus(RECENT));
 
-        AlbumFolder known = find(instance);
-        Set<String> seen = known == null ? Set.of() : known.album().seen;
+        List<AlbumFolder> albums = albums();
+        AlbumFolder known = find(albums, instance);
+        Set<String> seen = seen(albums, known, real);
         List<Found> found = images(real);
         List<Found> ready = new ArrayList<>();
         boolean more = false;
@@ -136,12 +154,35 @@ public final class Screenshots {
             }
         }
         if (!ready.isEmpty() || known != null && !known.album().name.equals(instance.name)) {
-            bring(instance, ready, found);
+            // Those that are no longer in the instance cannot come back.
+            Set<String> gone = new HashSet<>(seen);
+            found.forEach(image -> gone.remove(image.key()));
+            bring(instance, real, ready, gone);
         }
         if (quiet && !more) {
-            unchanged.put(real, changed);
+            unchanged.put(real, new Listing(changed, clock.getAsLong()));
         }
         return more;
+    }
+
+    private boolean hasNothingNew(Path real, FileTime changed) {
+        Listing last = unchanged.get(real);
+        return last != null && last.changed().equals(changed)
+                && clock.getAsLong() - last.time() < LIST_AGAIN.toNanos();
+    }
+
+    /** What has been collected from a folder, also for the other instances that share it. */
+    private static Set<String> seen(List<AlbumFolder> albums, AlbumFolder known, Path real) {
+        Set<String> seen = new LinkedHashSet<>();
+        if (known != null) {
+            seen.addAll(known.album().seen);
+        }
+        for (AlbumFolder other : albums) {
+            if (real.toString().equals(other.album().source)) {
+                seen.addAll(other.album().seen);
+            }
+        }
+        return seen;
     }
 
     /**
@@ -209,82 +250,128 @@ public final class Screenshots {
         }
     }
 
-    /** Copies may take long, so the shared folder is only locked to give them their final names. */
-    private void bring(InstanceRecord instance, List<Found> images, List<Found> all) throws IOException {
-        Files.createDirectories(folder.screenshots());
-        Map<Found, Path> brought = new HashMap<>();
+    /** Copies may take long, so the shared folder is not locked while they are made. */
+    private void bring(InstanceRecord instance, Path real, List<Found> images, Set<String> gone) throws IOException {
+        // A link does not need another name first. It could not be changed while a program has the original open.
+        List<Found> others = new ArrayList<>();
+        add(instance, real, images, gone, (image, target) -> {
+            try {
+                link.run(image.file(), target);
+                return true;
+            } catch (IOException | UnsupportedOperationException e) {
+                // It is on another disk, or on one without links.
+                others.add(image);
+                return false;
+            }
+        });
+        if (others.isEmpty()) {
+            return;
+        }
+        Map<Found, Path> copies = new HashMap<>();
         IOException failure = null;
         int failures = 0;
         try {
-            for (Found image : images) {
+            for (Found image : others) {
+                Path temp = folder.screenshots()
+                        .resolve(System.currentTimeMillis() + "-" + UUID.randomUUID() + TEMP);
+                copies.put(image, temp);
                 try {
-                    brought.put(image, bring(image.file()));
+                    copy.run(image.file(), temp);
                 } catch (NoSuchFileException e) {
                     // Deleted in the meantime.
+                    copies.remove(image);
                 } catch (IOException e) {
+                    copies.remove(image);
+                    deleteIfPossible(temp);
                     failure = failure == null ? e : failure;
                     if (++failures == FAILURES) {
                         break;
                     }
                 }
             }
-            folder.locked(() -> {
-                add(instance, brought, all);
-                return null;
+            Set<Path> stuck = new HashSet<>();
+            add(instance, real, others.stream().filter(copies::containsKey).toList(), Set.of(), (image, target) -> {
+                move(copies.get(image), target, stuck);
+                return true;
             });
         } finally {
-            for (Path temp : brought.values()) {
-                Files.deleteIfExists(temp);
-            }
+            copies.values().forEach(Screenshots::deleteIfPossible);
         }
         if (failure != null) {
             throw failure;
         }
     }
 
-    private Path bring(Path file) throws IOException {
-        Path temp = folder.screenshots().resolve(System.currentTimeMillis() + "-" + UUID.randomUUID() + TEMP);
-        try {
-            link.run(file, temp);
-            return temp;
-        } catch (IOException | UnsupportedOperationException e) {
-            // It is on another disk, or on one without links.
+    /** Only insists with the first one that fails, as the other programs are waiting. */
+    private static void move(Path file, Path target, Set<Path> stuck) throws IOException {
+        if (!stuck.isEmpty()) {
+            Files.move(file, target, StandardCopyOption.ATOMIC_MOVE);
+            return;
         }
         try {
-            copy.run(file, temp);
-            return temp;
+            HubFolder.move(file, target);
         } catch (IOException e) {
-            Files.deleteIfExists(temp);
+            stuck.add(file);
             throw e;
         }
     }
 
-    private void add(InstanceRecord instance, Map<Found, Path> brought, List<Found> all) throws IOException {
-        AlbumFolder target = find(instance);
-        if (target == null) {
-            target = new AlbumFolder(freeName(folder.screenshots(), folderName(instance.name), ""), new Album());
-            Files.createDirectories(target.path());
+    /** What stays there is deleted another day, when the trash is emptied. */
+    private static void deleteIfPossible(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            // Another program has it open.
         }
-        Album album = target.album();
-        album.id = instance.id;
-        album.name = instance.name;
-        album.path = instance.path;
-        for (Map.Entry<Found, Path> entry : brought.entrySet()) {
-            Found image = entry.getKey();
-            String name = image.file().getFileName().toString();
-            Path file = target.path().resolve(name);
-            // Another program may have just brought it.
-            if (!album.seen.contains(image.key()) && !(Files.exists(file) && Files.size(file) == image.size())) {
-                String base = name.substring(0, name.length() - PNG.length());
-                HubFolder.move(entry.getValue(), freeName(target.path(), base, name.substring(base.length())));
+    }
+
+    /** Gives images a place in the folder of an instance. One that fails does not stop the others. */
+    private void add(InstanceRecord instance, Path real, List<Found> images, Set<String> gone, Placing placing)
+            throws IOException {
+        IOException failed = folder.locked(() -> {
+            // Another program may have changed them since.
+            List<AlbumFolder> albums = albums();
+            AlbumFolder known = find(albums, instance);
+            Path target = known != null ? known.path()
+                    : freeName(folder.screenshots(), folderName(instance.name), "");
+            Album album = known != null ? known.album() : new Album();
+            album.seen = seen(albums, known, real);
+            album.seen.removeAll(gone);
+            album.id = instance.id;
+            album.name = instance.name;
+            album.path = instance.path;
+            album.source = real.toString();
+            if (known == null) {
+                // Before the images, so that the folder is known whatever happens to them.
+                HubFolder.write(target.resolve(ALBUM), GSON.toJson(album));
             }
-            album.seen.add(image.key());
+            IOException failure = null;
+            for (Found image : images) {
+                String name = image.file().getFileName().toString();
+                Path file = target.resolve(name);
+                if (album.seen.contains(image.key())) {
+                    continue;
+                }
+                // It may be there if the last time was interrupted.
+                if (!Files.exists(file) || Files.size(file) != image.size()) {
+                    String base = name.substring(0, name.length() - PNG.length());
+                    try {
+                        if (!placing.place(image, freeName(target, base, name.substring(base.length())))) {
+                            continue;
+                        }
+                    } catch (IOException e) {
+                        failure = failure == null ? e : failure;
+                        continue;
+                    }
+                }
+                album.seen.add(image.key());
+            }
+            HubFolder.write(target.resolve(ALBUM), GSON.toJson(album));
+            return failure;
+        });
+        if (failed != null) {
+            throw failed;
         }
-        // Those that are no longer in the instance cannot come back.
-        Set<String> present = new HashSet<>();
-        all.forEach(image -> present.add(image.key()));
-        album.seen.retainAll(present);
-        HubFolder.write(target.path().resolve(ALBUM), GSON.toJson(album));
     }
 
     private static Path freeName(Path folder, String base, String extension) {
@@ -306,9 +393,9 @@ public final class Screenshots {
     }
 
     /** Null if nothing has been collected from the instance. */
-    private AlbumFolder find(InstanceRecord instance) throws IOException {
+    private static AlbumFolder find(List<AlbumFolder> albums, InstanceRecord instance) {
         AlbumFolder samePlace = null;
-        for (AlbumFolder album : albums()) {
+        for (AlbumFolder album : albums) {
             if (instance.id.equals(album.album().id)) {
                 return album;
             }
@@ -374,23 +461,24 @@ public final class Screenshots {
         return deleted.resolveSibling(deleted.getFileName() + DELETED);
     }
 
-    /** Moves a screenshot to the trash. */
-    public void delete(Screenshot screenshot) throws IOException {
-        folder.locked(() -> {
+    /** Moves a screenshot to the trash, and says where it is there. */
+    public Path delete(Screenshot screenshot) throws IOException {
+        return folder.locked(() -> {
             if (!Files.exists(screenshot.file())) {
                 throw new NoSuchFileException(screenshot.file().toString());
             }
-            Path deleted = trash(screenshot);
+            String name = screenshot.file().getFileName().toString();
+            String base = name.substring(0, name.length() - PNG.length());
+            Path deleted = freeName(trash(screenshot).getParent(), base, name.substring(base.length()));
             HubFolder.write(mark(deleted), new byte[0]);
             HubFolder.move(screenshot.file(), deleted);
-            return null;
+            return deleted;
         });
     }
 
-    /** Takes a screenshot out of the trash. */
-    public void restore(Screenshot screenshot) throws IOException {
+    /** Takes a screenshot out of the trash, from where it was moved to. */
+    public void restore(Screenshot screenshot, Path deleted) throws IOException {
         folder.locked(() -> {
-            Path deleted = trash(screenshot);
             if (!Files.exists(deleted)) {
                 throw new NoSuchFileException(deleted.toString());
             }
@@ -410,15 +498,20 @@ public final class Screenshots {
             for (Path mark : find(folder.deletedScreenshots(), 2, DELETED)) {
                 if (Files.getLastModifiedTime(mark).toInstant().isBefore(before)) {
                     String name = mark.getFileName().toString();
-                    Files.deleteIfExists(mark.resolveSibling(name.substring(0, name.length() - DELETED.length())));
-                    Files.deleteIfExists(mark);
+                    try {
+                        Files.deleteIfExists(
+                                mark.resolveSibling(name.substring(0, name.length() - DELETED.length())));
+                        Files.deleteIfExists(mark);
+                    } catch (IOException e) {
+                        // Another program has it open, or it cannot be changed. The others can still be deleted.
+                    }
                 }
             }
             long yesterday = System.currentTimeMillis() - Duration.ofDays(1).toMillis();
             for (Path temp : find(folder.screenshots(), 1, TEMP)) {
                 String started = temp.getFileName().toString().split("-")[0];
                 if (started.matches("[0-9]{1,18}") && Long.parseLong(started) < yesterday) {
-                    Files.deleteIfExists(temp);
+                    deleteIfPossible(temp);
                 }
             }
             return null;

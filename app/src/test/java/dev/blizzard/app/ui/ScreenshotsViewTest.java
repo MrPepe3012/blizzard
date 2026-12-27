@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 class ScreenshotsViewTest extends ViewTest {
     private ScreenshotsView screenshots;
     private byte[] image;
+    private LocalDate today = LocalDate.now();
     private final List<Path> explored = new ArrayList<>();
 
     @BeforeEach
@@ -42,7 +43,7 @@ class ScreenshotsViewTest extends ViewTest {
     }
 
     private void show(String language) throws Exception {
-        screenshots = open(() -> new ScreenshotsView(new ScreenshotsModel(hub, explored::add), new Texts(Locale.of(language)),
+        screenshots = open(() -> new ScreenshotsView(new ScreenshotsModel(hub, explored::add), new Texts(Locale.of(language), () -> today),
                 new FileWork()));
         update();
     }
@@ -62,7 +63,6 @@ class ScreenshotsViewTest extends ViewTest {
 
     /** Three of today, yesterday and another day, in two folders. */
     private void someShots() throws IOException {
-        LocalDate today = LocalDate.now();
         shot("PvP", "a.png", today.atTime(0, 1));
         shot("Survival", "b.png", today.minusDays(1).atTime(21, 10));
         shot("PvP", "c.png", LocalDate.of(2025, 12, 24).atTime(18, 5));
@@ -292,6 +292,62 @@ class ScreenshotsViewTest extends ViewTest {
         assertEquals(1, shown().size());
     }
 
+    /** The app stays open for days. */
+    @Test
+    void knowsThatTheDayHasChanged() throws Exception {
+        someShots();
+        show("es");
+        String date = shown().get(2);
+        today = today.plusDays(1);
+        update();
+        assertEquals("PvP|Ayer, 0:01", shown().getFirst());
+        assertFalse(shown().get(1).contains("Ayer"), shown().get(1));
+        assertEquals(date, shown().get(2));
+    }
+
+    @Test
+    void showsTheOthersAfterDeletingTheLastOneOfAFolder() throws Exception {
+        someShots();
+        show("es");
+        onScreen(() -> {
+            ((ComboBox<?>) find("filter")).getSelectionModel().select(2);
+            return null;
+        });
+        update();
+        openFirst();
+        press("delete");
+        update();
+        assertFalse(isViewing());
+        assertEquals("Todas las carpetas", onScreen(() -> ((ComboBox<?>) find("filter")).getValue().toString()));
+        assertEquals(2, shown().size());
+    }
+
+    @Test
+    void copiesOnlyTheFileOfADamagedOne() throws Exception {
+        Path damaged = shot("PvP", "rota.png", LocalDateTime.now());
+        Files.write(damaged, new byte[20]);
+        show("es");
+        openFirst();
+        press("copy");
+        await(() -> !((Labeled) find("notice")).getText().isEmpty());
+        assertEquals("Copiada solo como archivo. Puede pegarla en una carpeta.", text("notice"));
+        assertEquals(List.of(damaged.toFile()), onScreen(() -> Clipboard.getSystemClipboard().getFiles()));
+        assertFalse(onScreen(() -> Clipboard.getSystemClipboard().hasImage()));
+    }
+
+    @Test
+    void forgetsAnErrorOnceItIsSolved() throws Exception {
+        someShots();
+        // A folder where a file is expected cannot be read.
+        Path album = Files.createDirectories(hub.root().resolve("screenshots/PvP/.blizzard.json"));
+        show("es");
+        assertTrue(text("notice").startsWith("Algo ha fallado"), text("notice"));
+        Files.delete(album);
+        update();
+        assertEquals("", text("notice"));
+        assertEquals(3, shown().size());
+    }
+
     /** Deleted with the file explorer. */
     @Test
     void survivesOneThatIsGone() throws Exception {
@@ -313,7 +369,7 @@ class ScreenshotsViewTest extends ViewTest {
         someShots();
         show("es");
         openFirst();
-        shot("PvP", "nueva.png", LocalDate.now().atTime(0, 2));
+        shot("PvP", "nueva.png", today.atTime(0, 2));
         update();
         assertEquals("PvP · Hoy, 0:01", text("viewed"));
         press(KeyCode.LEFT);
