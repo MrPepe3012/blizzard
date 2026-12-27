@@ -76,6 +76,14 @@ public record HubFolder(Path root) {
         return root.resolve("servers");
     }
 
+    Path packs() {
+        return root.resolve("resourcepacks");
+    }
+
+    Path deletedPacks() {
+        return root.resolve("trash/resourcepacks");
+    }
+
     Path instances() {
         return root.resolve("instances");
     }

@@ -83,6 +83,27 @@ public final class Instances {
         return records;
     }
 
+    /**
+     * Some people link the same folder from several instances. The one that really has it is the one that counts or,
+     * if it is not synchronized, the first of the others.
+     */
+    boolean belongsToAnother(Path real, String folder, InstanceRecord instance) throws IOException {
+        boolean first = true;
+        for (InstanceRecord other : list()) {
+            if (other.id.equals(instance.id)) {
+                first = false;
+                continue;
+            }
+            Path gameDir = Path.of(other.path);
+            Path linked = gameDir.resolve(folder);
+            if (other.loadOnStart && Files.isDirectory(linked) && linked.toRealPath().equals(real)
+                    && (first || real.equals(gameDir.toRealPath().resolve(folder)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Forgets an instance, which stays as it is. If its game has the mod, it comes back when it is opened. */
     public void remove(InstanceRecord known) throws IOException {
         folder.locked(() -> {

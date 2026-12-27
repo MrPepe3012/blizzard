@@ -127,7 +127,7 @@ public final class Screenshots {
         Path real = source.toRealPath();
         FileTime changed = Files.getLastModifiedTime(real);
         if (hasNothingNew(real, changed) || !real.equals(gameDir.toRealPath().resolve("screenshots"))
-                && belongsToAnother(real, instance)) {
+                && instances.belongsToAnother(real, "screenshots", instance)) {
             return false;
         }
         // Files may still arrive within the same tick of the clock of the disk.
@@ -183,27 +183,6 @@ public final class Screenshots {
             }
         }
         return seen;
-    }
-
-    /**
-     * Some people link the same folder from several instances. The one that really has it is the one that counts or,
-     * if it is not synchronized, the first of the others.
-     */
-    private boolean belongsToAnother(Path real, InstanceRecord instance) throws IOException {
-        boolean first = true;
-        for (InstanceRecord other : instances.list()) {
-            if (other.id.equals(instance.id)) {
-                first = false;
-                continue;
-            }
-            Path gameDir = Path.of(other.path);
-            Path screenshots = gameDir.resolve("screenshots");
-            if (other.loadOnStart && Files.isDirectory(screenshots) && screenshots.toRealPath().equals(real)
-                    && (first || real.equals(gameDir.toRealPath().resolve("screenshots")))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The images in a folder, latest first. */
@@ -374,7 +353,7 @@ public final class Screenshots {
         }
     }
 
-    private static Path freeName(Path folder, String base, String extension) {
+    static Path freeName(Path folder, String base, String extension) {
         Path file = folder.resolve(base + extension);
         for (int i = 2; Files.exists(file); i++) {
             file = folder.resolve(base + " (" + i + ")" + extension);
