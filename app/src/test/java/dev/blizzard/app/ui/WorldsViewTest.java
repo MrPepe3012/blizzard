@@ -13,8 +13,10 @@ import dev.blizzard.hub.World;
 import dev.blizzard.hub.WorldUse;
 import dev.blizzard.hub.Worlds;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -265,7 +267,16 @@ class WorldsViewTest extends ViewTest {
         assertTrue(isOff("Ciudad"));
         assertFalse(isOff("Mi casa"));
         screenshot("worlds-share-why-es");
+        // By a game that nobody has noticed.
+        press(CheckBox.class, "Mi casa");
+        try (FileChannel game = FileChannel.open(gameDir("Survival").resolve("saves/Mi casa/session.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+            game.lock();
+            press("confirm");
+        }
+        assertEquals("No se ha podido con «Mi casa». Cierre antes su Minecraft.", text("notice"));
         // Opened after the list was shown.
+        press("add");
         press(CheckBox.class, "Mi casa");
         open.add(gameDir("Survival"));
         press("confirm");

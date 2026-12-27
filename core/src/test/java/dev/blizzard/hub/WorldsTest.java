@@ -275,6 +275,59 @@ class WorldsTest {
         return here;
     }
 
+    /** On Windows, neither the folder of a world nor a file can be moved while another program has it open. */
+    @Test
+    void openFilesOnAnotherDisk() throws IOException {
+        Worlds stuck = new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            void move(Path from, Path to) throws IOException {
+                if (from.getFileName().toString().equals("Mundo") && from.startsWith(root) && to.startsWith(root)) {
+                    throw new AccessDeniedException(from.toString());
+                }
+                super.move(from, to);
+            }
+
+            @Override
+            void deleteFile(Path file) throws IOException {
+                if (file.startsWith(temp.resolve("PvP/saves")) && file.toString().endsWith("r.0.0.mca")) {
+                    throw new AccessDeniedException(file.toString());
+                }
+                super.deleteFile(file);
+            }
+        });
+        Path saved = save("PvP", "Mundo");
+        List<String> before = content(saved);
+        // What is left there is no longer a world.
+        World shared = stuck.share(saved, Progress.NONE);
+        assertEquals(before, content(shared.folder()));
+        assertFalse(Worlds.isWorld(saved));
+
+        assertThrows(AccessDeniedException.class, () -> stuck.giveBack(shared, temp.resolve("Otra"), Progress.NONE));
+        assertEquals(before, content(worlds.list().get(0).folder()));
+        try (Stream<Path> left = Files.walk(temp.resolve("Otra/saves"))) {
+            assertEquals(1, left.count());
+        }
+    }
+
+    @Test
+    void aWorldOfAnotherDiskThatCannotBeRemovedIsNotShared() throws IOException {
+        Path saved = save("PvP", "Mundo");
+        List<String> before = content(saved);
+        assertThrows(AccessDeniedException.class, () -> new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            void deleteFile(Path file) throws IOException {
+                if (file.equals(saved.resolve("level.dat"))) {
+                    throw new AccessDeniedException(file.toString());
+                }
+                super.deleteFile(file);
+            }
+        }).share(saved, Progress.NONE));
+        assertEquals(before, content(saved));
+        assertEquals(List.of(), worlds.list());
+        assertFalse(Files.exists(root.resolve("backups/worlds")) && Files.list(root.resolve("backups/worlds"))
+                .findAny().isPresent());
+    }
+
     @Test
     void anErrorLeavesEverythingAsItWas() throws IOException {
         Path world = save("PvP", "Mundo");

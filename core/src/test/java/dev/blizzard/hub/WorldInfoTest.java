@@ -2,6 +2,7 @@ package dev.blizzard.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -9,9 +10,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class WorldInfoTest {
@@ -98,5 +102,22 @@ class WorldInfoTest {
             }
         }
         assertThrows(IOException.class, () -> WorldInfo.read(world));
+    }
+
+    /** On Windows, nobody could move or delete the world until this program ended. */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void doesNotLeaveADamagedFileOpen() throws IOException {
+        Path file = Files.write(level, new byte[] {1});
+        assertThrows(IOException.class, () -> WorldInfo.read(world));
+        try (Stream<Path> open = Files.list(Path.of("/proc/self/fd"))) {
+            assertTrue(open.noneMatch(each -> {
+                try {
+                    return Files.readSymbolicLink(each).equals(file.toRealPath());
+                } catch (IOException e) {
+                    return false;
+                }
+            }));
+        }
     }
 }

@@ -124,6 +124,20 @@ class ModInstallerTest {
         assertEquals(List.of("b.jar", "fabric-api-0.161.0+26.3.jar"), mods());
     }
 
+    /** As text, 1.10 goes before 1.9. */
+    @Test
+    void updatesToAVersionWithMoreDigits() throws IOException {
+        TestMods.jar(temp.resolve("next/Blizzard-1.10.0+26.3.jar.mod"), "blizzard", "1.10.0+26.3", "~26.3",
+                ">=0.18.4");
+        TestMods.jar(temp.resolve("next/fabric-api-0.161.0+26.3.jar.mod"), "fabric-api", "0.161.0+26.3", "~26.3-",
+                ">=0.19.3");
+        ModInstaller next = new ModInstaller(temp.resolve("next"));
+        mod("Blizzard-1.9.0+26.3.jar", "blizzard", "1.9.0+26.3");
+        assertTrue(next.isOutdated(game));
+        next.install(game);
+        assertEquals(List.of("Blizzard-1.10.0+26.3.jar", "fabric-api-0.161.0+26.3.jar"), mods());
+    }
+
     @Test
     void remembersThatTheUserRemovedItOrDidNotWantIt() throws IOException {
         installer.install(game);

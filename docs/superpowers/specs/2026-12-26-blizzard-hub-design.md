@@ -86,7 +86,7 @@ Reglas para combinar un estado con una instancia:
 
 ### Mundos
 
-- El usuario elige qué mundos comparte y con qué instancias. Un mundo compartido existe una sola vez en la carpeta de Blizzard.
+- El usuario elige qué mundos comparte y con qué carpetas, entre las que tienen el mod. Un mundo compartido existe una sola vez en la carpeta de Blizzard, y el mod lo añade a la lista del juego. No hay enlaces.
 - **En uso en otra instancia:** en la lista de mundos aparece así, con los cuatro botones desactivados.
 
 ```text
@@ -97,8 +97,7 @@ En uso en «PvP 26.3»
 ```
 
 - El estado se actualiza sin salir de la pantalla. Si el mundo se cierra en la otra instancia, o esta se cierra de golpe, se desbloquea.
-- Si la otra instancia no tiene el mod, el texto es «En uso en otra instancia».
-- **Copia de seguridad:** se hace al compartir un mundo y antes de abrirlo con otra versión de Minecraft, otro loader o sin alguno de los mods con los que se abrió la última vez. Se conservan 3 por mundo.
+- **Copia de seguridad:** se hace al compartir un mundo y antes de abrirlo con otra versión de Minecraft o sin alguno de los mods con los que se abrió la última vez. Se conservan 3 por mundo.
 - En ese caso el mod también avisa: dice qué cambia y permite cancelar.
 - **Eliminar** un mundo compartido ofrece quitarlo de esta instancia o eliminarlo para todas. Lo segundo lo lleva a la papelera de Blizzard, de donde se puede recuperar.
 
@@ -137,7 +136,9 @@ options/<id>.txt|.json   estado tal como lo escribió Minecraft, y su nombre, fe
 screenshots/<instancia>/
 servers/servers.dat      lista común, y la última que recibió cada instancia
 resourcepacks/           los packs, y .blizzard.json con sus huellas y lo que ha visto cada instancia
-worlds/<id>/             mundo, y al lado su registro: última versión, mods e instancia que lo usa
+worlds/<id>/<mundo>/     mundo, y al lado su registro: última versión, mods y quién no lo ve
+worlds/.<id>.in-use      quién lo está usando
+sync.json                lo que se ha elegido no sincronizar
 backups/  trash/
 ```
 
@@ -154,12 +155,12 @@ backups/  trash/
 
 ### Mundos en uso
 
-- La autoridad es el bloqueo que Minecraft ya pone en `session.lock`. El registro de Blizzard solo aporta el nombre de la instancia y no se cree si el bloqueo está libre.
-- El mod vuelve a mirar el bloqueo cada 2 segundos solo en los mundos que figuran en uso, para no interferir con una instancia que esté abriendo otro.
+- La autoridad es un bloqueo de Blizzard, fuera de la carpeta del mundo: `worlds/.<id>.in-use`. Contiene el nombre de la carpeta que lo usa, y se libera si el proceso muere. El de Minecraft, `session.lock`, se suelta un momento al convertir un mundo antiguo; sigue puesto y también protege.
+- El mod y la aplicación lo miran cada 2 segundos. Mirarlo no estorba a quien lo está abriendo.
 
 ### Enlaces
 
-- Los mundos compartidos se enlazan desde cada instancia.
+- Los mundos no se enlazan: ver lo comprobado.
 - Las capturas y cada resource pack usan un enlace duro si están en el mismo disco, que no ocupa espacio extra, y una copia si no. Minecraft acepta packs así, y rechaza los que son un enlace simbólico. La carpeta de cada instancia sigue siendo suya: borrarla no afecta a las demás.
 
 ## Lo comprobado y lo que falta
@@ -167,11 +168,16 @@ backups/  trash/
 | Hecho | Cómo |
 |---|---|
 | Minecraft reescribe `options.txt` solo con las teclas que conoce | Código de 26.3 |
-| El bloqueo se detecta a través de un enlace y se libera si el proceso muere | Probado en Linux |
-| Eliminar un mundo enlazado borra el enlace y conserva el mundo | Probado en Linux con el mismo recorrido de archivos |
+| El bloqueo se libera si el proceso muere | Pruebas en Linux y Windows |
+| En Windows, borrar desde el juego un mundo enlazado con una unión de carpetas **borra el mundo real** | Mismo recorrido de archivos, en Windows, con Java 11, 17, 21 y 25 |
+| El enlace simbólico no tiene ese problema, pero crearlo pide modo de desarrollador o administrador | Igual |
+| Al convertir un mundo antiguo, 26.3 crea la carpeta nueva al lado y sustituye la original. Con un enlace dejaría de estar compartido | Código de 26.3 |
+| Minecraft 26.3 juega, guarda y borra un mundo que está fuera de `saves` si el mod le da la ruta | Juego real, en Linux |
+| Dos clientes a la vez: el segundo ve quién lo usa, no puede entrar, y entra cuando el primero sale | Juego real, en Linux |
+| Windows no deja mover un mundo con un archivo abierto | Pruebas en Windows |
 | Prism detiene el arranque si falla el comando previo | Código de Prism |
 
-**En Windows no se ha probado nada de lo anterior.** Allí los enlaces simbólicos piden permisos especiales y la alternativa, las uniones de carpetas, podría hacer que «Eliminar» borre el mundo real desde una instancia sin el mod. La fase 5 empieza probándolo. Si ocurre, en Windows solo se compartirán mundos con instancias que tengan el mod.
+Por eso no se usan enlaces, y los mundos solo se comparten entre carpetas con el mod, en cualquier sistema.
 
 ## Fases
 
@@ -190,4 +196,4 @@ El mod para otras versiones o loaders se añade después de la fase 2, según la
 - `core`: tests unitarios de la combinación de opciones y servidores, estados, identificadores duplicados y cierres a media escritura.
 - Mod: en un cliente real, SAVE, LOAD y carga al arrancar; en la fase 5, dos clientes a la vez sobre el mismo mundo.
 - Aplicación: carpetas de Prism de ejemplo, con instancias de varias versiones y con comandos propios.
-- Windows: `core`, el comando previo y los enlaces se prueban en una máquina Windows de GitHub Actions.
+- Windows: `core`, el comando previo y los archivos en uso se prueban en una máquina Windows de GitHub Actions.

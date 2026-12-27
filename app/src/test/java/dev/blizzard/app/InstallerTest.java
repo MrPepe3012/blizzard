@@ -9,10 +9,13 @@ import dev.blizzard.app.folders.OpenGamesTest;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Progress;
 import dev.blizzard.hub.Screenshot;
 import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.Server;
 import dev.blizzard.hub.Servers;
+import dev.blizzard.hub.World;
+import dev.blizzard.hub.Worlds;
 import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Toolkit;
@@ -112,6 +115,9 @@ class InstallerTest {
         Path old = folder("Año 1.12", "{\"uid\":\"net.minecraft\",\"version\":\"1.12.2\"}", OPTIONS);
         Path fabric = folder("PvP", "{\"uid\":\"net.minecraft\",\"version\":\"26.3\"},"
                 + "{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.19.5\"}", "version:5023\nfov:0.1\n");
+        Path second = folder("Survival", "{\"uid\":\"net.minecraft\",\"version\":\"26.3\"},"
+                + "{\"uid\":\"net.fabricmc.fabric-loader\",\"version\":\"0.19.5\"}", "version:5023\nfov:0.1\n");
+        Path shared = null;
         Path prism = Files.createDirectories(temp.resolve("PrismLauncher")).resolve("prismlauncher.cfg");
         Files.writeString(prism, HEADER + "PreLaunchCommand=\"cmd /d /c if exist \\\"C:\\\\\\\\Blizzard Sync.exe\\\""
                 + " \\\"C:\\\\\\\\Blizzard Sync.exe\\\" pre || exit 0\"\n");
@@ -129,7 +135,7 @@ class InstallerTest {
             assertEquals(List.of("ff0c1014", "True"), icon());
             Process game = OpenGamesTest.open(old);
             open("--background");
-            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.9.0+26.3.jar")));
+            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.10.0+26.3.jar")));
             assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
             await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
             await("it starts with Windows", () -> !autostart().isEmpty());
@@ -156,6 +162,19 @@ class InstallerTest {
             await("the options are loaded", () -> Files.readString(old.resolve("options.txt")).equals(LOADED));
             await("the server arrives", () -> hasServer(old, "clásico.example"));
 
+            // The installed program does not touch the worlds that are shared while it is open.
+            Worlds worlds = new Worlds(hub);
+            Path saved = TestWorlds.create(fabric, "Año ñandú", 1, 1000);
+            World world = worlds.share(saved, Progress.NONE);
+            await("the folder with the mod sees the world", () -> seen(fabric).equals(List.of("Año ñandú")));
+            assertEquals(List.of("Año ñandú"), seen(second));
+            Thread.sleep(5000);
+            Worlds.Deleted deleted = worlds.delete(world);
+            assertEquals(List.of(), seen(second));
+            worlds.giveBack(worlds.restore(deleted), second, Progress.NONE);
+            assertTrue(Worlds.isWorld(second.resolve("saves/Año ñandú")));
+            shared = worlds.share(TestWorlds.create(fabric, "Compartido", 2, 1000), Progress.NONE).folder();
+
             // As a double click does. The program that is already open shows its window.
             powershell("$env:BLIZZARD_HOME = '" + hub.root() + "'; Invoke-Item '" + shortcut + "'");
             await("the window is shown", () -> title().contains("Blizzard"));
@@ -178,6 +197,7 @@ class InstallerTest {
         }
         assertFalse(isRunning());
         assertFalse(Files.exists(program));
+        assertTrue(Worlds.isWorld(shared));
         assertEquals("", powershell("Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter Blizzard*"));
         assertEquals("", autostart());
         assertEquals(LOADED, Files.readString(old.resolve("options.txt")));
@@ -214,6 +234,12 @@ class InstallerTest {
                 + "$b = [Drawing.Icon]::ExtractAssociatedIcon('" + program + "').ToBitmap(); $b.GetPixel(1, 1).Name; "
                 + "$c = foreach ($x in 0..($b.Width - 1)) { foreach ($y in 0..($b.Height - 1)) { $b.GetPixel($x, $y).Name } }; "
                 + "$c -contains 'ffa8dcf5'").split("\\R"));
+    }
+
+    /** The worlds that the mod of a folder adds to its list. */
+    private List<String> seen(Path folder) throws Exception {
+        return new Worlds(hub).visibleTo(new Instances(hub).find(folder).orElseThrow()).stream().map(World::name)
+                .toList();
     }
 
     private List<Path> collected() throws Exception {

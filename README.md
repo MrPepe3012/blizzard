@@ -1,6 +1,6 @@
 # Blizzard
 
-Las mismas opciones, servidores, resource packs y capturas en todos sus Minecraft. Lo que cambie en uno llega a los demás.
+Las mismas opciones, mundos, servidores, resource packs y capturas en todos sus Minecraft. Lo que cambie en uno llega a los demás.
 
 Tiene dos partes:
 
@@ -28,7 +28,15 @@ Pulse **Agregar carpeta…** o arrastre las carpetas a la ventana. Blizzard guar
 
 - **SAVE** guarda las opciones de esa carpeta. Las demás carpetas activadas las reciben.
 - **El interruptor** deja de sincronizarla sin quitarla de la lista. Al encenderlo otra vez se suma lo que tenga, sin borrar nada.
-- **Quitar** retira el mod. Las opciones, los servidores, los resource packs, los mundos y los demás mods se quedan como estén.
+- **Quitar** retira el mod. Las opciones, los servidores, los resource packs, los mundos propios y los demás mods se quedan como estén. Los mundos compartidos siguen en Blizzard: si quiere alguno en esa carpeta, devuélvalo antes.
+
+### Qué se sincroniza
+
+Puede elegirlo para todas las carpetas, en **Qué se sincroniza**, o solo para una, en **Elegir**: controles y ratón, sonido, vídeo, resto de opciones, servidores, resource packs, capturas y mundos.
+
+- Apagar algo no borra nada. La carpeta se queda con lo que tenga, y deja de recibir y de enviar.
+- Lo que apague para todas no se puede encender en una sola.
+- **Cargar en…** y **Usar en todas** cargan el estado completo, porque lo pide usted.
 
 Si más adelante cambia la versión de una carpeta, Blizzard retira lo que impediría abrirla y lo vuelve a poner cuando se pueda. Hágalo con Blizzard abierto, junto al reloj. En los launchers que no indican la versión en la carpeta, Blizzard la sabe después de abrir el juego una vez: si el primer intento falla por el mod, espere unos segundos y ábralo otra vez.
 
@@ -61,6 +69,24 @@ Los resource packs `.zip` de todas las carpetas activadas están en todas ellas.
 - Si otro programa escribe dentro de un `.zip` ya compartido, el cambio llega a todas las carpetas y el anterior no queda en **Eliminados**.
 - Los packs sin comprimir, que son una carpeta, no se comparten.
 
+## Mundos
+
+Un mundo compartido se juega desde todas las carpetas activadas que tengan el mod. Está una sola vez, en Blizzard, así que siempre es el mismo.
+
+1. Cierre el Minecraft de la carpeta que lo tiene.
+2. Pulse **Compartir mundos…** y elija los que quiera. Blizzard hace antes una copia de cada uno.
+3. Aparecen en **Un jugador** de las demás carpetas, aunque su juego esté abierto.
+
+- **En uso:** si un mundo está abierto en otra carpeta, aparece «En uso en …» y no se puede entrar, editar ni eliminar. Se libera solo al cerrarlo, también si el juego se cierra de golpe.
+- **Antes de abrirlo** con otra versión de Minecraft, o sin alguno de los mods que añadían contenido, Minecraft avisa de lo que falta y ofrece hacer una copia.
+- **Copias:** se guardan las tres últimas de cada mundo. Al recuperar una, el mundo de ahora va a **Eliminados**.
+- **Carpetas:** elija cuáles lo ven. Al eliminarlo desde Minecraft también puede quitarlo solo de esa carpeta.
+- **Devolver:** deja de compartirlo y lo mueve a la carpeta que elija, aunque no tenga el mod.
+- **Eliminar:** lo quita de todas. Queda 30 días en **Eliminados**.
+- Las carpetas sin el mod, que son otras versiones, Forge, NeoForge o vanilla, no ven los mundos compartidos ni pueden compartir los suyos.
+- Lo que otros mods guardan fuera del mundo, como los mapas de JourneyMap o Xaero, no se comparte.
+- La pestaña de mundos de Prism Launcher tampoco los muestra, porque solo mira la carpeta `saves`.
+
 ## Servidores
 
 La lista de Multijugador es la misma en todas las carpetas activadas. Puede cambiarla aquí o en cualquier Minecraft: nombre, dirección, orden y si acepta su resource pack.
@@ -82,7 +108,11 @@ Las capturas de todas las carpetas activadas aparecen aquí en cuanto las hace, 
 
 ## Desinstalar
 
-Quite antes las carpetas, para que Blizzard retire el mod de cada una. Después desinstálelo desde la configuración de Windows.
+1. En **Mundos**, pulse **Devolver** en cada mundo compartido. Sin Blizzard, Minecraft no los ve.
+2. En **Carpetas**, quite todas, para que Blizzard retire el mod de cada una.
+3. Desinstálelo desde la configuración de Windows.
+
+Si no devuelve un mundo, no se borra: sigue en `%APPDATA%\Blizzard\worlds`, en una carpeta con letras y números. Copie la que hay dentro a la carpeta `saves` de cualquier Minecraft. Sus copias están en `%APPDATA%\Blizzard\backups\worlds`.
 
 Sus opciones guardadas, servidores, resource packs y capturas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
 

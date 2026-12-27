@@ -146,7 +146,7 @@ public record HubFolder(Path root) {
         }
     }
 
-    private static void pause(long milliseconds, Path waitingFor) throws IOException {
+    static void pause(long milliseconds, Path waitingFor) throws IOException {
         try {
             Thread.sleep(milliseconds);
         } catch (InterruptedException e) {

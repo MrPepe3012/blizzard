@@ -309,12 +309,25 @@ public final class Worlds {
                 tidy(temp, e);
                 throw e;
             }
-            // First, so that the game never shows what is left of it.
-            for (String level : WorldFiles.LEVEL) {
-                files.deleteFile(world.resolve(level));
+            try {
+                // First, so that the game never shows what is left of it.
+                for (String level : WorldFiles.LEVEL) {
+                    files.deleteFile(world.resolve(level));
+                }
+            } catch (IOException e) {
+                if (Files.exists(world.resolve(WorldFiles.LEVEL.get(0)))) {
+                    // Otherwise it would be in both places.
+                    files.move(hub.worlds().resolve(id), temp);
+                    tidy(temp, e);
+                    throw e;
+                }
             }
         }
-        files.delete(world);
+        try {
+            files.delete(world);
+        } catch (IOException e) {
+            // Another program has one of its files open. The game does not list what is left.
+        }
     }
 
     private static String record(Path world) {
@@ -402,9 +415,16 @@ public final class Worlds {
                     tidy(temp, other);
                     throw other;
                 }
+                try {
+                    // In one step, so that there is never half a world in the list.
+                    files.move(folder, temp(world.id()));
+                } catch (IOException other) {
+                    // Otherwise it would be in both places.
+                    files.move(target, copy);
+                    tidy(temp, other);
+                    throw other;
+                }
                 files.delete(temp);
-                // In one step, so that there is never half a world in the list.
-                files.move(folder, temp(world.id()));
                 files.delete(temp(world.id()));
             }
             hub.locked(() -> {
@@ -539,10 +559,17 @@ public final class Worlds {
                     tidy(temp, e);
                     throw e;
                 }
-                hub.locked(() -> {
-                    moveToTrash(world.id(), hub.worlds().resolve(world.id()));
-                    return null;
-                });
+                try {
+                    hub.locked(() -> {
+                        moveToTrash(world.id(), hub.worlds().resolve(world.id()));
+                        return null;
+                    });
+                } catch (IOException e) {
+                    // Another program has one of its files open.
+                    files.move(hub.worlds().resolve(id), temp);
+                    tidy(temp, e);
+                    throw e;
+                }
                 backups.rename(world.id(), id);
             }
             return find(id).orElseThrow(() -> new NoSuchFileException(hub.worlds().resolve(id).toString()));

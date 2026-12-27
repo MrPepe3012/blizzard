@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -21,7 +22,7 @@ final class WorldProcess implements AutoCloseable {
         answers = process.inputReader(StandardCharsets.UTF_8);
     }
 
-    /** "use ID", "release", "lock FILE" or "repeat ID": 200 times, one after another. */
+    /** "use ID", "release", "lock FILE", "open FILE", "close" or "repeat ID": 200 times, one after another. */
     String ask(String line) throws IOException {
         tell(line);
         return answers.readLine();
@@ -49,6 +50,7 @@ final class WorldProcess implements AutoCloseable {
     public static void main(String[] args) throws IOException {
         Worlds worlds = new Worlds(new HubFolder(Path.of(args[0])));
         WorldUse use = null;
+        RandomAccessFile open = null;
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         for (String line = lines.readLine(); line != null; line = lines.readLine()) {
@@ -57,6 +59,9 @@ final class WorldProcess implements AutoCloseable {
                 switch (words[0]) {
                     case "use" -> use = worlds.use(worlds.find(words[1]).orElseThrow(), args[1]);
                     case "release" -> use.close();
+                    // On Windows, nobody can move or delete it meanwhile.
+                    case "open" -> open = new RandomAccessFile(line.substring(5), "r");
+                    case "close" -> open.close();
                     case "lock" -> {
                         // As the game does while it plays a world.
                         if (FileChannel.open(Path.of(line.substring(5)), StandardOpenOption.WRITE).tryLock() == null) {

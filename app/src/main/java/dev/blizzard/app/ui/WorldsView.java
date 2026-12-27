@@ -129,6 +129,10 @@ final class WorldsView extends ListSection<Item> implements WorldRow.Actions {
     }
 
     private String inUse(String owner) {
+        if (owner.isEmpty()) {
+            // A game without the mod, which does not say who it is.
+            return reason(Reason.OPEN);
+        }
         return owner.equals(Worlds.PROGRAM) ? texts.get("worlds.wait") : texts.get("worlds.close", owner);
     }
 

@@ -6,6 +6,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -30,6 +31,8 @@ class WorldFiles {
     /** Those that make a folder a world in the list of the game. */
     static final List<String> LEVEL = List.of("level.dat", "level.dat_old");
     private static final int BUFFER = 1 << 20;
+    private static final int ATTEMPTS = 20;
+    private static final long RETRY_MS = 50;
 
     /** One file or folder of a world. */
     record Item(Path path, boolean isFolder, long size, FileTime changed) {
@@ -92,6 +95,21 @@ class WorldFiles {
 
     /** Also an empty folder. */
     void deleteFile(Path file) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                tryDelete(file);
+                return;
+            } catch (FileSystemException e) {
+                // On Windows it fails while another program, such as an antivirus, has the file open.
+                if (attempt == ATTEMPTS) {
+                    throw e;
+                }
+                HubFolder.pause(RETRY_MS, file);
+            }
+        }
+    }
+
+    private static void tryDelete(Path file) throws IOException {
         try {
             Files.deleteIfExists(file);
         } catch (AccessDeniedException e) {

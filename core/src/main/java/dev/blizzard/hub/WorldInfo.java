@@ -34,8 +34,10 @@ public record WorldInfo(String name, long lastPlayed, int dataVersion, String ve
     }
 
     private static WorldInfo readFile(Path world, String file) throws IOException {
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new Limited(
-                new GZIPInputStream(Files.newInputStream(world.resolve(file))))))) {
+        // The file on its own, as the rest fails at once if it is damaged, and nobody would close it.
+        try (InputStream content = Files.newInputStream(world.resolve(file));
+                DataInputStream in = new DataInputStream(new BufferedInputStream(new Limited(
+                        new GZIPInputStream(content))))) {
             if (in.readByte() != Nbt.COMPOUND) {
                 throw new IOException("Not a world: " + world);
             }

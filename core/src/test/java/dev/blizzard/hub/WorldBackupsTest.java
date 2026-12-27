@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -242,5 +243,27 @@ class WorldBackupsTest {
         assertEquals(1, files(root.resolve("backups")).size());
         worlds.emptyTrash(Instant.now().plusSeconds(60));
         assertEquals(List.of(), files(root.resolve("backups")));
+    }
+
+    /** On Windows, a world cannot be moved while another program has one of its files open. */
+    @Test
+    void aWorldThatCannotBeReplacedStaysAlone() throws IOException {
+        play("después");
+        World now = worlds.list().get(0);
+        List<String> before = content(now.folder());
+        Worlds stuck = new Worlds(new HubFolder(root), new WorldFiles() {
+            @Override
+            void move(Path from, Path to) throws IOException {
+                if (to.startsWith(root.resolve("trash"))) {
+                    throw new AccessDeniedException(from.toString());
+                }
+                super.move(from, to);
+            }
+        });
+        assertThrows(AccessDeniedException.class, () -> stuck.restore(now, worlds.backups(now).get(0), Progress.NONE));
+        assertEquals(List.of(now), worlds.list());
+        assertEquals(before, content(now.folder()));
+        assertEquals(1, worlds.backups(now).size());
+        assertEquals(List.of(), worlds.deleted());
     }
 }
