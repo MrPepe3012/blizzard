@@ -1,44 +1,17 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	// Declared here so that both parts share one version of the build tools.
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
 }
 
-version = project.mod_version
-group = project.maven_group
+subprojects {
+	version = project.mod_version
+	group = project.maven_group
 
-base {
-	archivesName = project.archives_base_name
-}
-
-repositories {
-	maven {
-		name = 'Fabric'
-		url = 'https://maven.fabricmc.net/'
+	tasks.withType(JavaCompile).configureEach {
+		options.encoding = 'UTF-8'
 	}
-}
 
-// Minecraft 26.x is unobfuscated: no mappings dependency is needed.
-dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-	// Only for the "Configure" button; the mod runs without Mod Menu.
-	compileOnly files('libs/modmenu-21.0.0.jar')
-}
-
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(25)
-	}
-}
-
-tasks.withType(JavaCompile).configureEach {
-	options.encoding = 'UTF-8'
-	options.release = 25
-}
-
-processResources {
-	inputs.property 'version', project.version
-	filesMatching('fabric.mod.json') {
-		expand 'version': project.version
+	tasks.withType(Test).configureEach {
+		useJUnitPlatform()
 	}
 }

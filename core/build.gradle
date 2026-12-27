@@ -1,0 +1,27 @@
+plugins {
+	id 'java-library'
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	// Minecraft brings its own copy.
+	compileOnly 'com.google.code.gson:gson:2.13.1'
+
+	testImplementation 'com.google.code.gson:gson:2.13.1'
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+// Older Minecraft versions run on older Java.
+tasks.named('compileJava') {
+	options.release = 17
+}

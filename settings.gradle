@@ -9,4 +9,6 @@ pluginManagement {
 	}
 }
 
-rootProject.name = 'blizzard-mod'
+rootProject.name = 'blizzard'
+
+include 'core', 'mod', 'app'

@@ -1,0 +1,136 @@
+plugins {
+	id 'java'
+}
+
+repositories {
+	mavenCentral()
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Fabric'
+				url = 'https://maven.fabricmc.net/'
+			}
+		}
+		filter {
+			includeGroupByRegex 'net\\.fabricmc.*'
+		}
+	}
+}
+
+configurations {
+	/** What the app installs in the folders of Minecraft. */
+	mods {
+		transitive = false
+		canBeConsumed = false
+	}
+}
+
+def javafxVersion = '27.0.1'
+def javafxPlatform = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows') ? 'win' : 'linux'
+
+dependencies {
+	mods project(path: ':mod', configuration: 'runtimeElements')
+	mods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+	implementation project(':core')
+	implementation 'com.google.code.gson:gson:2.13.1'
+	['base', 'graphics', 'controls'].each {
+		implementation "org.openjfx:javafx-$it:$javafxVersion:$javafxPlatform"
+	}
+
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+test {
+	// The log is all that remains of a failure on Windows.
+	testLogging.exceptionFormat = 'full'
+	useJUnitPlatform {
+		excludeTags 'installer'
+	}
+	// The window is drawn without a graphics card. Linux needs a display, such as that of xvfb-run.
+	jvmArgs '--enable-native-access=ALL-UNNAMED', '-Dprism.order=sw'
+	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
+}
+
+tasks.register('run', JavaExec) {
+	description = 'Opens the app.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'dev.blizzard.app.Main'
+	jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+def windows = javafxPlatform == 'win'
+def installerFolder = layout.buildDirectory.dir('installer')
+
+/** Everything but JavaFX, which goes in the Java that comes with the app. */
+def programs = tasks.register('programs', Sync) {
+	from jar
+	from(configurations.runtimeClasspath) {
+		exclude 'javafx-*'
+	}
+	from(configurations.mods) {
+		into 'mods'
+		// Otherwise jpackage would run them as a part of the app.
+		rename '(.+)', '$1.mod'
+	}
+	into layout.buildDirectory.dir('programs')
+}
+
+tasks.register('installer', Exec) {
+	group = 'distribution'
+	description = 'Packages the app with its own Java: an installer on Windows, and a folder elsewhere.'
+	def jdk = javaToolchains.launcherFor(java.toolchain)
+	def modules = configurations.runtimeClasspath.filter { it.name.endsWith("-${javafxPlatform}.jar") }
+	def output = installerFolder.get().asFile
+	inputs.files(programs, modules, 'packaging')
+	outputs.dir(output)
+	doFirst {
+		delete output
+	}
+	executable = jdk.get().metadata.installationPath.file("bin/jpackage${windows ? '.exe' : ''}").asFile
+	args '--type', windows ? 'msi' : 'app-image',
+			'--name', 'Blizzard',
+			'--app-version', project.version.toString().split(/\+/)[0],
+			'--vendor', 'Blizzard',
+			'--description', 'Blizzard',
+			'--input', layout.buildDirectory.dir('programs').get().asFile,
+			'--main-jar', jar.archiveFileName.get(),
+			'--main-class', 'dev.blizzard.app.Main',
+			'--module-path', modules.asPath,
+			'--add-modules', 'javafx.controls,java.desktop,java.logging,jdk.unsupported',
+			'--jlink-options', '--strip-debug --no-man-pages --no-header-files --generate-cds-archive',
+			'--java-options', '--enable-native-access=javafx.graphics',
+			'--java-options', '-Dblizzard.mods=$APPDIR/mods',
+			// It is always open.
+			'--java-options', '-XX:+UseSerialGC -Xmx256m',
+			'--dest', output
+	if (windows) {
+		args '--icon', file('packaging/blizzard.ico'),
+				'--resource-dir', file('packaging/windows'),
+				'--win-per-user-install', '--win-menu', '--win-shortcut',
+				// The same for every version, so that a newer one replaces the older one.
+				'--win-upgrade-uuid', '3b0c7a52-5f0e-4d0c-9a43-6d1a5cf0e8b1'
+	}
+}
+
+tasks.register('installerTest', Test) {
+	description = 'Installs the app on this computer, uses it and uninstalls it. Only for Windows.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'installer'
+	}
+	dependsOn 'installer'
+	outputs.upToDateWhen { false }
+	testLogging.showStandardStreams = true
+	testLogging.exceptionFormat = 'full'
+	systemProperty 'blizzard.installer', installerFolder.get().asFile.absolutePath
+	systemProperty 'blizzard.screenshots', layout.buildDirectory.dir('screenshots').get().asFile.absolutePath
+}

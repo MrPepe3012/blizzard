@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Replaces the fragment with this name in the template of jpackage, which only checks the version of Windows. It is the
+  smallest one that can also have the actions of Blizzard.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Condition Message="!(loc.OsConditionMessage)">
+      <![CDATA[Installed OR (VersionNT >= $(var.JpExecutableOSVersion))]]>
+    </Condition>
+    <!-- The template refers to this one. Without it, the whole fragment would be ignored. -->
+    <ComponentGroup Id="FragmentOsCondition"/>
+
+    <!-- Blizzard is always open, and its files could not be replaced. It never leaves a file half written. -->
+    <CustomAction Id="SetCloseBlizzard" Property="WixQuietExecCmdLine"
+                  Value="&quot;[SystemFolder]taskkill.exe&quot; /f /im Blizzard.exe"/>
+    <CustomAction Id="CloseBlizzard" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore"/>
+    <!-- The app adds it, unless the user does not want it. -->
+    <CustomAction Id="SetRemoveAutostart" Property="WixQuietExecCmdLine"
+                  Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Blizzard /f"/>
+    <CustomAction Id="RemoveAutostart" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="SetCloseBlizzard" Before="CloseBlizzard"/>
+      <Custom Action="CloseBlizzard" Before="RemoveExistingProducts"/>
+      <Custom Action="SetRemoveAutostart" After="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="RemoveAutostart" After="SetRemoveAutostart">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "blizzard",
+  "version": "${version}",
+  "name": "Blizzard",
+  "description": "A hub of small client utilities, each with its own on/off switch.",
+  "icon": "assets/blizzard/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "preLaunch": ["dev.blizzard.options.OptionsHub"],
+    "client": ["dev.blizzard.Blizzard"],
+    "modmenu": ["dev.blizzard.gui.ModMenuIntegration"]
+  },
+  "mixins": ["blizzard.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-key-mapping-api-v1": "*",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-rendering-v1": "*",
+    "fabric-resource-loader-v1": "*",
+    "fabric-screen-api-v1": "*"
+  },
+  "suggests": { "modmenu": "*" }
+}
