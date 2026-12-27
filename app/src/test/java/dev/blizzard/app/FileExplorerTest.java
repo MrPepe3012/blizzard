@@ -21,10 +21,15 @@ class FileExplorerTest {
         Path folder = Files.createDirectories(temp.resolve("José Ángel, y Ana"));
         Files.write(folder.resolve("otra.png"), new byte[1]);
         Path file = Files.write(folder.resolve("2026-12-27_10.00.00.png"), new byte[1]);
-        FileExplorer.show(file);
-        InstallerTest.await("the file is selected", () -> InstallerTest.powershell(
-                WINDOWS + "$_.Document.SelectedItems() | ForEach-Object { $_.Path } }")
-                .endsWith("José Ángel, y Ana\\2026-12-27_10.00.00.png"));
-        InstallerTest.powershell(WINDOWS + "if ($_.LocationName -eq 'José Ángel, y Ana') { $_.Quit() } }");
+        StringBuilder text = new StringBuilder();
+        Path other = file.resolveSibling("otra.png");
+        for (Path shown : new Path[] {file.toRealPath(), file, other.toRealPath(), other}) {
+            new ProcessBuilder("explorer.exe", "/select,", "\"" + shown + "\"").start();
+            Thread.sleep(8_000);
+            text.append("DIAG ").append(shown).append(": ").append(InstallerTest.powershell(WINDOWS
+                    + "'window count ' + $_.Document.SelectedItems().Count + ' focused ' + $_.Document.FocusedItem.Name }")
+                    .replaceAll("\\R", " | ")).append("\n");
+        }
+        org.junit.jupiter.api.Assertions.fail(text.toString());
     }
 }
