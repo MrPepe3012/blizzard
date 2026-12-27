@@ -2,6 +2,7 @@ package dev.blizzard.hub;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,19 +30,42 @@ final class ServerFile {
         this.entries = entries;
     }
 
-    /** Fails if it is damaged, as the game would take that for an empty list. */
     static ServerFile read(Path file) throws IOException {
+        return parse(content(file));
+    }
+
+    /** Null if it is missing or damaged. Fails if it is there, but it cannot be read now. */
+    static ServerFile readOrNull(Path file) throws IOException {
+        byte[] content;
+        try {
+            content = content(file);
+        } catch (NoSuchFileException e) {
+            return null;
+        }
+        try {
+            return parse(content);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static byte[] content(Path file) throws IOException {
         if (Files.size(file) > MAX_SIZE) {
             throw new IOException("Too large for a list of servers: " + file);
         }
-        Map<String, Object> root = Nbt.read(Files.readAllBytes(file));
+        return Files.readAllBytes(file);
+    }
+
+    /** Fails if it is damaged, as the game would take that for an empty list. */
+    private static ServerFile parse(byte[] content) throws IOException {
+        Map<String, Object> root = Nbt.read(content);
         if (!(root.get(LIST) instanceof Nbt.Items items)) {
-            throw new IOException("Not a list of servers: " + file);
+            throw new IOException("Not a list of servers");
         }
         List<Map<String, Object>> entries = new ArrayList<>();
         for (Object item : items.values()) {
             if (!(item instanceof Map<?, ?> entry)) {
-                throw new IOException("Not a list of servers: " + file);
+                throw new IOException("Not a list of servers");
             }
             Map<String, Object> copy = new LinkedHashMap<>();
             entry.forEach((name, value) -> copy.put((String) name, value));

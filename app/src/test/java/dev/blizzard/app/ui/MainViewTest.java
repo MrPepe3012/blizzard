@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.blizzard.app.AppSettings;
-import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.TestImages;
 import dev.blizzard.app.background.TestAutostart;
@@ -25,9 +24,7 @@ class MainViewTest extends ViewTest {
     private void show(String language) throws Exception {
         Texts texts = new Texts(Locale.of(language));
         FileWork files = new FileWork();
-        main = open(() -> new MainView(new FoldersView(folders, texts, files),
-                new OptionsView(new OptionsModel(hub, folders), texts, files),
-                new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files));
+        main = open(() -> everything(new FoldersView(folders, texts, files), texts, files));
         update();
     }
 

@@ -132,3 +132,10 @@
 .viewer .arrow { -fx-background-color: transparent; -fx-font-size: 26px; -fx-text-fill: dim; -fx-padding: 0 14 4 14; }
 .viewer .arrow:hover { -fx-text-fill: white; -fx-background-color: rgba(255, 255, 255, 0.05); }
 .viewer .arrow:disabled { -fx-opacity: 0.25; }
+
+.entry { -fx-spacing: 6; -fx-border-color: transparent; }
+.entry:focus-visible { -fx-border-color: accent; }
+.entry > .icon-frame { -fx-background-color: #0c1014; }
+.entry > VBox { -fx-padding: 0 10 0 6; }
+.entry .address { -fx-font-size: 12px; }
+.entry .button:disabled { -fx-opacity: 0.25; }

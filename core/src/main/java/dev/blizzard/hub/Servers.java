@@ -2,7 +2,6 @@ package dev.blizzard.hub;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -58,7 +57,7 @@ public final class Servers {
         return folder.locked(() -> {
             List<Server> common = common();
             Path file = file(instance);
-            ServerFile local = readOrNull(file);
+            ServerFile local = ServerFile.readOrNull(file);
             if (local == null) {
                 // Missing or damaged. Nobody has deleted its servers.
                 if (common.isEmpty() || isOpen.getAsBoolean()) {
@@ -93,9 +92,9 @@ public final class Servers {
      * another program in vain.
      */
     private Optional<List<Server>> settled(InstanceRecord instance, BooleanSupplier isOpen) throws IOException {
-        ServerFile common = readOrNull(commonFile());
-        ServerFile known = readOrNull(knownFile(instance));
-        ServerFile local = readOrNull(file(instance));
+        ServerFile common = ServerFile.readOrNull(commonFile());
+        ServerFile known = ServerFile.readOrNull(knownFile(instance));
+        ServerFile local = ServerFile.readOrNull(file(instance));
         if (local == null) {
             return common == null || common.servers().isEmpty() ? Optional.of(List.of()) : Optional.empty();
         }
@@ -163,21 +162,6 @@ public final class Servers {
         return folder.servers().resolve("deleted.dat");
     }
 
-    /** Null if it is missing or damaged. */
-    private static ServerFile readOrNull(Path file) throws IOException {
-        if (!Files.exists(file)) {
-            return null;
-        }
-        try {
-            return ServerFile.read(file);
-        } catch (FileSystemException e) {
-            // It is there, but it cannot be read now.
-            throw e;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
     private void backUp(InstanceRecord instance, Path file) throws IOException {
         if (Files.exists(file)) {
             HubFolder.write(folder.root().resolve("backups/servers").resolve(TIME.format(LocalDateTime.now()) + " "
@@ -187,7 +171,7 @@ public final class Servers {
 
     /** Without a common list, what each folder had says nothing about what has been deleted since. */
     private List<Server> common() throws IOException {
-        ServerFile common = readOrNull(commonFile());
+        ServerFile common = ServerFile.readOrNull(commonFile());
         if (common != null) {
             return common.servers();
         }
@@ -230,19 +214,19 @@ public final class Servers {
 
     /** What the folder is known to have, or nothing if it is new. */
     private List<Server> known(InstanceRecord instance) throws IOException {
-        ServerFile known = readOrNull(knownFile(instance));
+        ServerFile known = ServerFile.readOrNull(knownFile(instance));
         return known == null ? List.of() : known.servers();
     }
 
     private void setKnown(InstanceRecord instance, List<Server> servers) throws IOException {
-        ServerFile known = readOrNull(knownFile(instance));
+        ServerFile known = ServerFile.readOrNull(knownFile(instance));
         if (known == null || !known.servers().equals(servers)) {
             HubFolder.write(knownFile(instance), ServerFile.of(servers).format());
         }
     }
 
     public List<Server> list() throws IOException {
-        ServerFile common = readOrNull(commonFile());
+        ServerFile common = ServerFile.readOrNull(commonFile());
         return common == null ? List.of() : common.servers();
     }
 
@@ -335,7 +319,7 @@ public final class Servers {
     }
 
     private List<Deleted> readDeleted() throws IOException {
-        ServerFile file = readOrNull(deletedFile());
+        ServerFile file = ServerFile.readOrNull(deletedFile());
         return file == null ? List.of() : file.entries().stream().map(entry -> new Deleted(ServerFile.server(entry),
                 Instant.ofEpochMilli(entry.get(TIME_DELETED) instanceof Long time ? time : 0))).toList();
     }

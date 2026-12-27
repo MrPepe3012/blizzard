@@ -4,6 +4,7 @@ import dev.blizzard.app.AppSettings;
 import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.OptionsModel;
 import dev.blizzard.app.ScreenshotsModel;
+import dev.blizzard.app.ServersModel;
 import dev.blizzard.app.background.Autostart;
 import dev.blizzard.app.background.SingleWindow;
 import dev.blizzard.app.background.Tray;
@@ -66,6 +67,7 @@ public final class App extends Application {
         FoldersModel folders = new FoldersModel(hub, new ModInstaller(MODS), new OpenGames());
         view = new MainView(new FoldersView(folders, texts, files),
                 new OptionsView(new OptionsModel(hub, folders), texts, files),
+                new ServersView(new ServersModel(hub), texts, files),
                 new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
         if (PROGRAM != null && system.startsWith("Windows")) {
             Autostart autostart = new Autostart(settings, PROGRAM);
@@ -99,6 +101,7 @@ public final class App extends Application {
 
         files.run(() -> {
             new ScreenshotsModel(hub).emptyTrash();
+            new ServersModel(hub).emptyTrash();
             return null;
         }, done -> { }, e -> { });
         reading = view.refresh();

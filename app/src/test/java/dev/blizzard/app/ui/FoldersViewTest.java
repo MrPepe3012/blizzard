@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.blizzard.app.OptionsModel;
-import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
@@ -32,9 +30,7 @@ class FoldersViewTest extends ViewTest {
         FileWork files = new FileWork();
         main = open(() -> {
             section = new FoldersView(folders, texts, files);
-            return new MainView(section, new OptionsView(new OptionsModel(hub, folders), texts, files),
-                new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts,
-                    files);
+            return everything(section, texts, files);
         });
         update();
     }

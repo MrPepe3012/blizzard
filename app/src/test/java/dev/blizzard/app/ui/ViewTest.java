@@ -3,6 +3,9 @@ package dev.blizzard.app.ui;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import dev.blizzard.app.FoldersModel;
+import dev.blizzard.app.OptionsModel;
+import dev.blizzard.app.ScreenshotsModel;
+import dev.blizzard.app.ServersModel;
 import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
 import dev.blizzard.hub.OptionsSync;
@@ -69,6 +72,13 @@ abstract class ViewTest {
                 return null;
             });
         }
+    }
+
+    /** Every section, as the app has them. */
+    MainView everything(FoldersView section, Texts texts, FileWork files) {
+        return new MainView(section, new OptionsView(new OptionsModel(hub, folders), texts, files),
+                new ServersView(new ServersModel(hub), texts, files),
+                new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
     }
 
     static <T> T onScreen(Callable<T> action) throws Exception {
