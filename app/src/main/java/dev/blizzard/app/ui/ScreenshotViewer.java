@@ -32,7 +32,7 @@ final class ScreenshotViewer extends BorderPane {
     }
 
     private final Texts texts;
-    private final Thumbnails images;
+    private final Thumbnails<Screenshot> images;
     private final Label title = new Label();
     private final ImageView image = new ImageView();
     private final Label damaged = new Label();
@@ -41,7 +41,7 @@ final class ScreenshotViewer extends BorderPane {
     /** Also read by the thread that loads the images. */
     private volatile Screenshot shown;
 
-    ScreenshotViewer(Texts texts, Thumbnails images, Actions actions) {
+    ScreenshotViewer(Texts texts, Thumbnails<Screenshot> images, Actions actions) {
         this.texts = texts;
         this.images = images;
         setId("viewer");

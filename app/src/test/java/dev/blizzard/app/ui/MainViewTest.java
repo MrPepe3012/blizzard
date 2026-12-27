@@ -97,6 +97,8 @@ class MainViewTest extends ViewTest {
         show("es");
         assertEquals("Carpetas", text("nav-folders"));
         assertEquals("Opciones", text("nav-options"));
+        assertEquals("Packs", text("nav-packs"));
+        assertEquals("Servidores", text("nav-servers"));
         assertNotNull(onScreen(() -> view.lookup("#add")));
         screenshot("main-es");
         assertNull(onScreen(() -> view.lookup("#start")));

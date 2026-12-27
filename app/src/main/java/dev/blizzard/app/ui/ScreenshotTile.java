@@ -15,7 +15,7 @@ final class ScreenshotTile extends Button {
     private static final double RATIO = 9.0 / 16;
 
     private final Texts texts;
-    private final Thumbnails thumbnails;
+    private final Thumbnails<Screenshot> thumbnails;
     private final ImageView image = new ImageView();
     private final Label damaged = new Label();
     private final StackPane frame = new StackPane(damaged, image);
@@ -24,7 +24,7 @@ final class ScreenshotTile extends Button {
     /** Also read by the thread that loads the images. */
     private volatile Screenshot shown;
 
-    ScreenshotTile(Texts texts, Thumbnails thumbnails, Consumer<Screenshot> onOpen) {
+    ScreenshotTile(Texts texts, Thumbnails<Screenshot> thumbnails, Consumer<Screenshot> onOpen) {
         this.texts = texts;
         this.thumbnails = thumbnails;
         getStyleClass().setAll("shot");

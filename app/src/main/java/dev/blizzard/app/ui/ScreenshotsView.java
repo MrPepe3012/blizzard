@@ -43,7 +43,8 @@ final class ScreenshotsView extends Section implements ScreenshotViewer.Actions 
     private final ScreenshotsModel model;
     private final Texts texts;
     private final FileWork files;
-    private final Thumbnails thumbnails = new Thumbnails();
+    private final Thumbnails<Screenshot> thumbnails =
+            new Thumbnails<>(screenshot -> Files.newInputStream(screenshot.file()));
     private final ScreenshotGrid grid;
     private final ComboBox<Filter> filter = new ComboBox<>();
     private final Label empty = new Label();

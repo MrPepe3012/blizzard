@@ -71,6 +71,17 @@ final class Texts {
         return day.equals(today().minusDays(1)) ? get("yesterday", hour.format(instant)) : time(instant);
     }
 
+    /** The size of a file, such as "12.3 MB". */
+    String size(long bytes) {
+        double size = bytes / 1024.0;
+        String unit = "KB";
+        if (size >= 1000) {
+            size /= 1024;
+            unit = "MB";
+        }
+        return String.format(locale, size < 10 ? "%.1f %s" : "%.0f %s", size, unit);
+    }
+
     KeyNames keys() {
         return keys;
     }

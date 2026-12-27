@@ -707,7 +707,8 @@ public final class Packs {
     /** Every pack, by name. */
     public List<Pack> list() throws IOException {
         return state().packs.values().stream().filter(pack -> Files.exists(file(pack.name())))
-                .map(pack -> new Pack(pack.name(), file(pack.name()), pack.size()))
+                .map(pack -> new Pack(pack.name(), file(pack.name()), pack.size(),
+                        Instant.ofEpochMilli(pack.time())))
                 .sorted(Comparator.comparing(Pack::name, String.CASE_INSENSITIVE_ORDER)).toList();
     }
 

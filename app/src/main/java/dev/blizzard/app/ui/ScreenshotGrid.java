@@ -21,14 +21,14 @@ final class ScreenshotGrid extends ListView<List<Screenshot>> {
     private static final double TEXTS = 58;
 
     private final Texts texts;
-    private final Thumbnails thumbnails;
+    private final Thumbnails<Screenshot> thumbnails;
     private final Consumer<Screenshot> onOpen;
     private List<Screenshot> screenshots = List.of();
     private LocalDate day;
     private int columns = 1;
     private double tileWidth = TILE;
 
-    ScreenshotGrid(Texts texts, Thumbnails thumbnails, Consumer<Screenshot> onOpen) {
+    ScreenshotGrid(Texts texts, Thumbnails<Screenshot> thumbnails, Consumer<Screenshot> onOpen) {
         this.texts = texts;
         this.thumbnails = thumbnails;
         this.onOpen = onOpen;

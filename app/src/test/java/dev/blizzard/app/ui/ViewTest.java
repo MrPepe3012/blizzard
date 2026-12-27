@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.OptionsModel;
+import dev.blizzard.app.PacksModel;
 import dev.blizzard.app.ScreenshotsModel;
 import dev.blizzard.app.ServersModel;
 import dev.blizzard.app.folders.TestMods;
@@ -77,6 +78,7 @@ abstract class ViewTest {
     /** Every section, as the app has them. */
     MainView everything(FoldersView section, Texts texts, FileWork files) {
         return new MainView(section, new OptionsView(new OptionsModel(hub, folders), texts, files),
+                new PacksView(new PacksModel(hub), texts, files),
                 new ServersView(new ServersModel(hub), texts, files),
                 new ScreenshotsView(new ScreenshotsModel(hub), texts, files), folders, texts, files);
     }

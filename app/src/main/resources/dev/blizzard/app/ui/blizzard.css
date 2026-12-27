@@ -137,5 +137,5 @@
 .entry:focus-visible { -fx-border-color: accent; }
 .entry > .icon-frame { -fx-background-color: #0c1014; }
 .entry > VBox { -fx-padding: 0 10 0 6; }
-.entry .address { -fx-font-size: 12px; }
+.entry .address, .entry .detail { -fx-font-size: 12px; }
 .entry .button:disabled { -fx-opacity: 0.25; }
