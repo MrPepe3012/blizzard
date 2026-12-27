@@ -85,10 +85,11 @@ public final class Instances {
 
     /**
      * Some people link the same folder from several instances. The one that really has it is the one that counts or,
-     * if it is not synchronized, the first of the others.
+     * if it does not share it, the first of the others.
      */
-    boolean belongsToAnother(Path real, String folder, InstanceRecord instance) throws IOException {
+    boolean belongsToAnother(Path real, String folder, Shared thing, InstanceRecord instance) throws IOException {
         boolean first = true;
+        SyncChoices choices = new SyncChoices(this.folder);
         for (InstanceRecord other : list()) {
             if (other.id.equals(instance.id)) {
                 first = false;
@@ -96,7 +97,7 @@ public final class Instances {
             }
             Path gameDir = Path.of(other.path);
             Path linked = gameDir.resolve(folder);
-            if (other.loadOnStart && Files.isDirectory(linked) && linked.toRealPath().equals(real)
+            if (choices.shares(other, thing) && Files.isDirectory(linked) && linked.toRealPath().equals(real)
                     && (first || real.equals(gameDir.toRealPath().resolve(folder)))) {
                 return true;
             }

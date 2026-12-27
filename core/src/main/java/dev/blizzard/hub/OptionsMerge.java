@@ -45,12 +45,20 @@ public final class OptionsMerge {
      * the game upgrades whole files, so one with both kinds of keys would lose some of them.
      */
     public static OptionsFile apply(OptionsFile current, OptionsFile state, int gameVersion) {
+        return apply(current, state, gameVersion, Shared.OPTIONS);
+    }
+
+    /** Applies only some parts of a state. */
+    static OptionsFile apply(OptionsFile current, OptionsFile whole, int gameVersion, Set<Shared> parts) {
+        OptionsFile state = only(whole, parts);
         if (!shareAll(current.versionOr(gameVersion), state.version())) {
             return applyUnchanged(current, state);
         }
         // The game upgrades old values, but it cannot read newer ones: those only replace options that it knows and
-        // that are still written in the same way.
-        boolean newer = state.version() > gameVersion;
+        // that are still written in the same way. Old ones too if some parts stay as they are, because the game
+        // upgrades whole files.
+        boolean newer = state.version() > gameVersion || !parts.containsAll(Shared.OPTIONS)
+                && current.hasKnownVersion() && state.version() < current.version();
         Map<String, String> values = new LinkedHashMap<>();
         if (!newer && state.version() > 0) {
             values.put(OptionsFile.VERSION, Integer.toString(state.version()));
@@ -67,6 +75,15 @@ public final class OptionsMerge {
         if (state.values().containsKey(HIGH_CONTRAST) && values.containsKey(HIGH_CONTRAST)) {
             applyHighContrastPack(values);
         }
+        return new OptionsFile(values);
+    }
+
+    private static OptionsFile only(OptionsFile state, Set<Shared> parts) {
+        if (parts.containsAll(Shared.OPTIONS)) {
+            return state;
+        }
+        Map<String, String> values = new LinkedHashMap<>(state.values());
+        values.keySet().removeIf(name -> isPreference(name) && !parts.contains(Shared.ofOption(name)));
         return new OptionsFile(values);
     }
 
@@ -129,7 +146,8 @@ public final class OptionsMerge {
     }
 
     /** Whether an option that both have is different, other than those that are not applied. */
-    static boolean differ(OptionsFile current, OptionsFile state) {
+    static boolean differ(OptionsFile current, OptionsFile whole, Set<Shared> parts) {
+        OptionsFile state = only(whole, parts);
         boolean shareAll = shareAll(current.versionOr(state.version()), state.version());
         if (shareAll && (usesCurrentResolution(current) && state.values().containsKey(RESOLUTION)
                 || usesCurrentResolution(state) && current.values().containsKey(RESOLUTION))) {
@@ -161,8 +179,9 @@ public final class OptionsMerge {
     }
 
     /** The options of a state that an instance cannot take because of its version. */
-    static List<String> omitted(OptionsFile current, OptionsFile state, int gameVersion) {
-        Map<String, String> applied = apply(current, state, gameVersion).values();
+    static List<String> omitted(OptionsFile current, OptionsFile whole, int gameVersion, Set<Shared> parts) {
+        OptionsFile state = only(whole, parts);
+        Map<String, String> applied = apply(current, whole, gameVersion, parts).values();
         return state.values().entrySet().stream()
                 .filter(option -> isPreference(option.getKey())
                         && !option.getValue().equals(applied.get(option.getKey())))

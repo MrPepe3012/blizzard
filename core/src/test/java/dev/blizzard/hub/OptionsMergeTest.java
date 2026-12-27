@@ -131,8 +131,8 @@ class OptionsMergeTest {
     void optionsThatAreNotSharedAreNotUnsavedChanges() {
         OptionsFile old = parse("version:1343\nfov:0.0\nkey_key.jump:57\nrenderClouds:true\n");
         OptionsFile recent = parse("version:5023\nfov:0.0\nkey_key.jump:key.keyboard.j\nrenderClouds:\"fast\"\n");
-        assertFalse(OptionsMerge.differ(old, recent));
-        assertTrue(OptionsMerge.differ(parse("version:1343\nfov:0.7\n"), recent));
+        assertFalse(OptionsMerge.differ(old, recent, Shared.OPTIONS));
+        assertTrue(OptionsMerge.differ(parse("version:1343\nfov:0.7\n"), recent, Shared.OPTIONS));
     }
 
     /** An older version would not understand them and would use its defaults. */
@@ -145,7 +145,7 @@ class OptionsMergeTest {
         assertEquals(Map.of("version", "2586", "renderClouds", "fast", "ao", "2", "fullscreenResolution",
                 "800x600@60:24", "fov", "0.5", "mainHand", "\"left\""),
                 OptionsMerge.apply(current, state, 2586).values());
-        assertFalse(OptionsMerge.differ(parse("version:2586\nrenderClouds:fast\nao:2\n"), state));
+        assertFalse(OptionsMerge.differ(parse("version:2586\nrenderClouds:fast\nao:2\n"), state, Shared.OPTIONS));
     }
 
     @Test

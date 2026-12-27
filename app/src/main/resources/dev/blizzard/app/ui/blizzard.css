@@ -37,7 +37,7 @@
 .button:focus-visible { -fx-border-color: accent; }
 .folder-title { -fx-spacing: 8; }
 .path { -fx-font-size: 12px; }
-.save, .remove { -fx-padding: 4 10 4 10; }
+.save, .choose, .remove { -fx-padding: 4 10 4 10; }
 .remove { -fx-background-color: transparent; -fx-text-fill: dim; }
 .remove:hover { -fx-text-fill: white; }
 
@@ -78,6 +78,7 @@
 .button:default { -fx-background-color: #29485a; -fx-border-color: accent; }
 .button:default:hover { -fx-background-color: #345b71; }
 .targets { -fx-spacing: 10; }
+.choices { -fx-hgap: 48; -fx-vgap: 10; -fx-padding: 4 0 4 0; }
 .note { -fx-padding: 0 0 0 25; }
 .target { -fx-text-fill: white; -fx-label-padding: 0 0 0 9; }
 .target > .box { -fx-background-color: #0c1014; -fx-background-radius: 0; -fx-border-color: line; -fx-padding: 3; }

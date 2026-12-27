@@ -6,13 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
@@ -48,7 +51,7 @@ class FoldersViewTest extends ViewTest {
     /** What one folder says about its state. */
     private String row(int index) throws Exception {
         return onScreen(() -> texts(node(index)).stream()
-                .filter(text -> !text.equals("SAVE") && !text.equals("Quitar") && !text.startsWith(temp.toString()))
+                .filter(text -> !List.of("SAVE", "Elegir", "Quitar").contains(text) && !text.startsWith(temp.toString()))
                 .collect(Collectors.joining("|")));
     }
 
@@ -272,5 +275,72 @@ class FoldersViewTest extends ViewTest {
         Files.delete(instances.resolve("x.json"));
         update();
         assertFalse(onScreen(() -> find("problem").isVisible()));
+    }
+
+    private void choose(Shared thing) throws Exception {
+        onScreen(() -> {
+            ((CheckBox) find("share-" + thing)).fire();
+            return null;
+        });
+    }
+
+    @Test
+    void choosesWhatIsSynchronized() throws Exception {
+        samples();
+        show("es");
+        press("choices");
+        assertEquals("Qué se sincroniza en todas las carpetas", onScreen(() -> texts(find("dialog")).getFirst()));
+        choose(Shared.VIDEO);
+        screenshot("folders-choices-es");
+        press("cancel");
+        assertEquals(Set.of(), folders.choices().off());
+        press("choices");
+        choose(Shared.VIDEO);
+        press("confirm");
+        assertEquals(Set.of(Shared.VIDEO), folders.choices().off());
+        assertTrue(row(1).endsWith("|Sin sincronizar: vídeo"), row(1));
+
+        press(1, ".choose");
+        assertEquals("Qué se sincroniza en «PvP 26.3»", onScreen(() -> texts(find("dialog")).getFirst()));
+        assertTrue(onScreen(() -> find("share-VIDEO").isDisabled()));
+        assertFalse(onScreen(() -> ((CheckBox) find("share-VIDEO")).isSelected()));
+        assertFalse(onScreen(() -> find("share-PACKS").isDisabled()));
+        choose(Shared.PACKS);
+        choose(Shared.WORLDS);
+        screenshot("folders-choices-one-es");
+        press("confirm");
+        String id = folders.find(gameDir("PvP 26.3")).orElseThrow().id();
+        assertEquals(Set.of(Shared.PACKS, Shared.WORLDS), folders.choices().off(id));
+        assertEquals(Set.of(Shared.VIDEO), folders.choices().off());
+        assertTrue(row(1).endsWith("|Sin sincronizar: vídeo, resource packs, mundos"), row(1));
+        screenshot("folders-unshared-es");
+
+        // One that was off for the folder stays so while it is off for all of them.
+        folders.choices().turnOff(id, Set.of(Shared.VIDEO));
+        press(1, ".choose");
+        choose(Shared.SOUND);
+        press("confirm");
+        assertEquals(Set.of(Shared.VIDEO, Shared.SOUND), folders.choices().off(id));
+    }
+
+    @Test
+    void choosesAgainIfTheChoicesAreDamaged() throws Exception {
+        samples();
+        Files.writeString(hub.root().resolve("sync.json"), "{");
+        show("es");
+        press("choices");
+        assertFalse(onScreen(() -> ((CheckBox) find("share-PACKS")).isSelected()));
+        choose(Shared.PACKS);
+        press("confirm");
+        assertEquals(EnumSet.complementOf(EnumSet.of(Shared.PACKS)), folders.choices().off());
+    }
+
+    @Test
+    void choosesInEnglish() throws Exception {
+        samples();
+        show("en");
+        press("choices");
+        assertEquals("What is synchronized in every folder", onScreen(() -> texts(find("dialog")).getFirst()));
+        screenshot("folders-choices-en");
     }
 }

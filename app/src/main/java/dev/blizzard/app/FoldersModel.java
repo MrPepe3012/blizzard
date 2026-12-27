@@ -13,18 +13,22 @@ import dev.blizzard.hub.Packs;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.Servers;
+import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -79,10 +83,11 @@ public final class FoldersModel {
      * @param save           the name of the state that it will load, or empty
      * @param limited        whether it can only take a few options, because of its version
      * @param hasOptions     whether there is anything to save
+     * @param unshared       what it does not share, although it is on
      * @param error          what went wrong the last time that something was done with it, or empty
      */
     public record Row(Folder folder, boolean isSynchronized, Status status, String save, boolean limited,
-            ModState mod, boolean hasOptions, String error) {
+            ModState mod, boolean hasOptions, Set<Shared> unshared, String error) {
     }
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm-ss");
@@ -95,6 +100,7 @@ public final class FoldersModel {
     private final Predicate<Path> isOpen;
     private final GameFolder reader = new GameFolder();
     private final Map<String, String> errors = new HashMap<>();
+    private final SyncChoices choices;
     private final Servers servers;
     private final Map<String, String> serverErrors = new HashMap<>();
     private final Screenshots screenshots;
@@ -107,11 +113,27 @@ public final class FoldersModel {
         this.hub = hub;
         this.instances = new Instances(hub);
         this.states = new StateStore(hub);
+        this.choices = new SyncChoices(hub);
         this.servers = new Servers(hub);
         this.screenshots = new Screenshots(hub);
         this.packs = new Packs(hub);
         this.installer = installer;
         this.isOpen = isOpen;
+    }
+
+    /** What is shared, which the user chooses. */
+    public SyncChoices choices() {
+        return choices;
+    }
+
+    /** What the user has turned off for a folder, or for all of them if it is null. */
+    public Set<Shared> off(Folder folder) throws IOException {
+        try {
+            return folder == null ? choices.off() : choices.off(folder.id());
+        } catch (SyncChoices.Damaged e) {
+            // As it is: nothing is shared until the user chooses again, which has to be for all of them.
+            return folder == null ? EnumSet.allOf(Shared.class) : Set.of();
+        }
     }
 
     public List<Row> read() throws IOException {
@@ -126,12 +148,13 @@ public final class FoldersModel {
     private Row row(InstanceRecord record, Optional<SavedState> save) {
         Path gameDir = Path.of(record.path);
         boolean on = record.loadOnStart;
+        Set<Shared> unshared = on ? unshared(record) : Set.of();
         List<GameVersion> versions = reader.versions(gameDir);
         Folder folder = new Folder(record.id, gameDir, record.name, versions.stream().findFirst());
         String error = Stream.of(errors, serverErrors, screenshotErrors, packErrors).map(map -> map.get(record.id))
                 .filter(Objects::nonNull).findFirst().orElse("");
         if (!Files.isDirectory(gameDir)) {
-            return new Row(folder, on, Status.MISSING, "", false, ModState.UNKNOWN, false, error);
+            return new Row(folder, on, Status.MISSING, "", false, ModState.UNKNOWN, false, unshared, error);
         }
         boolean hasOptions = Files.isRegularFile(gameDir.resolve(OPTIONS));
         ModState mod = modState(gameDir, on, versions);
@@ -139,21 +162,33 @@ public final class FoldersModel {
             Optional<OptionsSync> known = OptionsSync.peek(hub, gameDir);
             if (known.isEmpty()) {
                 // It is about to be repaired.
-                return new Row(folder, on, on ? Status.WAITING : Status.OFF, "", false, mod, hasOptions, error);
+                return new Row(folder, on, on ? Status.WAITING : Status.OFF, "", false, mod, hasOptions, unshared, error);
             }
             OptionsSync sync = known.get();
             Optional<SavedState> next = sync.next(save);
             if (next.isEmpty()) {
-                boolean limited = on && save.isPresent() && !sync.sharesEverything(save.get());
-                return new Row(folder, on, !on ? Status.OFF : save.isEmpty() ? Status.WAITING : Status.UP_TO_DATE, "",
-                        limited, mod, hasOptions, error);
+                boolean limited = sync.takesOptions() && save.isPresent() && !sync.sharesEverything(save.get());
+                return new Row(folder, on, !on ? Status.OFF
+                        : save.isEmpty() && sync.takesOptions() ? Status.WAITING : Status.UP_TO_DATE, "",
+                        limited, mod, hasOptions, unshared, error);
             }
             boolean ready = sync.isReadyFor(next.get());
             return new Row(folder, on, ready ? Status.PENDING : Status.NEW, next.get().name(),
-                    ready && !sync.sharesEverything(next.get()), mod, hasOptions, error);
+                    ready && !sync.sharesEverything(next.get()), mod, hasOptions, unshared, error);
         } catch (IOException | RuntimeException e) {
             // The others can still be used.
-            return new Row(folder, on, Status.UNREADABLE, "", false, mod, hasOptions, error);
+            return new Row(folder, on, Status.UNREADABLE, "", false, mod, hasOptions, unshared, error);
+        }
+    }
+
+    private Set<Shared> unshared(InstanceRecord record) {
+        try {
+            Set<Shared> unshared = EnumSet.allOf(Shared.class);
+            unshared.removeAll(choices.shared(record));
+            return unshared;
+        } catch (IOException e) {
+            // Whatever was going to be shared says so.
+            return Set.of();
         }
     }
 
@@ -259,6 +294,7 @@ public final class FoldersModel {
         instances.remove(record);
         servers.forget(record);
         packs.forget(record);
+        choices.forget(record.id);
         errors.remove(folder.id());
         serverErrors.remove(folder.id());
         screenshotErrors.remove(folder.id());
@@ -277,7 +313,7 @@ public final class FoldersModel {
         for (InstanceRecord record : instances.list()) {
             try {
                 Optional<OptionsSync> sync = OptionsSync.peek(hub, Path.of(record.path));
-                if (sync.isPresent() && sync.get().loadsOnStart()) {
+                if (sync.isPresent() && sync.get().takesOptions()) {
                     sync.get().requestLoad(state);
                 }
             } catch (IOException | RuntimeException e) {
@@ -317,7 +353,7 @@ public final class FoldersModel {
         if (record.isEmpty()) {
             return;
         }
-        if (record.get().loadOnStart) {
+        if (choices.shares(record.get(), Shared.SERVERS)) {
             servers.sync(record.get(), () -> isOpen.test(gameDir));
         } else {
             servers.forget(record.get());
@@ -333,14 +369,8 @@ public final class FoldersModel {
     public boolean bringFiles() throws IOException {
         boolean more = false;
         for (InstanceRecord record : instances.list()) {
-            more |= bring(record, screenshotErrors, () -> record.loadOnStart && screenshots.collect(record));
-            more |= bring(record, packErrors, () -> {
-                if (!record.loadOnStart) {
-                    packs.forget(record);
-                    return false;
-                }
-                return packs.sync(record, () -> isOpen.test(Path.of(record.path)));
-            });
+            more |= bring(record, screenshotErrors, () -> screenshots.collect(record));
+            more |= bring(record, packErrors, () -> packs.sync(record, () -> isOpen.test(Path.of(record.path))));
         }
         return more;
     }
@@ -378,6 +408,7 @@ public final class FoldersModel {
                 changed.pendingState = record.pendingState;
                 changed.pendingOrder = record.pendingOrder;
             });
+            choices.rename(record.id, renewed.id);
         }
         instances.remove(record);
         return false;

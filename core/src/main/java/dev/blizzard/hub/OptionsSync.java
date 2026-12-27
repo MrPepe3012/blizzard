@@ -6,10 +6,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** Saves and loads the options of one instance. It works on its options.txt, whether or not the game is open. */
 public final class OptionsSync {
@@ -18,6 +21,7 @@ public final class OptionsSync {
     private final HubFolder folder;
     private final StateStore states;
     private final Instances instances;
+    private final SyncChoices choices;
     private final Path file;
     private InstanceRecord record;
 
@@ -25,6 +29,7 @@ public final class OptionsSync {
         this.folder = folder;
         this.states = new StateStore(folder);
         this.instances = instances;
+        this.choices = new SyncChoices(folder);
         this.file = file;
         this.record = record;
     }
@@ -128,17 +133,63 @@ public final class OptionsSync {
     /** Like {@link #next()}, for many instances: finding the latest save means reading every state. */
     public Optional<SavedState> next(Optional<SavedState> latestSave) throws IOException {
         Optional<SavedState> pending = pending();
-        return pending.isPresent() || !record.loadOnStart ? pending : latestSave.filter(state -> !hasTaken(state));
+        return pending.isPresent() || !takesOptions() ? pending : latestSave.filter(state -> !hasTaken(state));
     }
 
     /** The state that the player has asked this instance to load, unless there is a later save. */
     public Optional<SavedState> pending() throws IOException {
         refresh();
-        if (record.pendingState == null || record.loadOnStart
+        if (record.pendingState == null || takesOptions()
                 && states.latestSave().filter(save -> save.order() > record.pendingOrder).isPresent()) {
             return Optional.empty();
         }
         return states.find(record.pendingState);
+    }
+
+    /** Whether it takes any of the options that others save. */
+    public boolean takesOptions() throws IOException {
+        return choices.shared(record).stream().anyMatch(Shared.OPTIONS::contains);
+    }
+
+    /**
+     * The parts of a state that this instance takes. All of them if it saved the state itself, so that the player can
+     * always go back, or if it does not share any, as only the player can have asked for it.
+     */
+    private Set<Shared> wanted(SavedState state) throws IOException {
+        if (isOwn(state)) {
+            return Shared.OPTIONS;
+        }
+        Set<Shared> wanted = EnumSet.copyOf(Shared.OPTIONS);
+        wanted.retainAll(choices.chosen(record.id));
+        return wanted.isEmpty() ? Shared.OPTIONS : wanted;
+    }
+
+    private boolean isOwn(SavedState state) {
+        return state.instanceId().equals(record.id);
+    }
+
+    /**
+     * Where each part comes from. For those that the instance that saved the state does not share, that is the save
+     * before it that did share them, if it is later than an order.
+     */
+    private Map<SavedState, Set<Shared>> sources(SavedState state, Set<Shared> wanted, long after)
+            throws IOException {
+        Map<SavedState, Set<Shared>> sources = new LinkedHashMap<>();
+        Set<Shared> present = EnumSet.copyOf(wanted);
+        if (!isOwn(state)) {
+            for (Shared part : state.unshared()) {
+                if (!present.remove(part)) {
+                    continue;
+                }
+                states.list().stream().filter(other -> !other.automatic() && other.order() < state.order()
+                        && other.order() > after && !other.unshared().contains(part)).findFirst()
+                        .ifPresent(other -> sources.computeIfAbsent(other, key -> EnumSet.noneOf(Shared.class))
+                                .add(part));
+            }
+        }
+        // Last, because its version is that of the file.
+        sources.put(state, present);
+        return sources;
     }
 
     /** Asks this instance to load a state as soon as it can: now if its game has the mod, or before it opens. */
@@ -152,7 +203,8 @@ public final class OptionsSync {
 
     /** The options of a state that this instance cannot take because of its version. */
     public List<String> omitted(SavedState state) throws IOException {
-        return isReadyFor(state) ? OptionsMerge.omitted(current(), states.read(state), record.gameVersion) : List.of();
+        return isReadyFor(state) ? OptionsMerge.omitted(current(), states.read(state), record.gameVersion,
+                wanted(state)) : List.of();
     }
 
     public SavedState save(String name) throws IOException {
@@ -165,20 +217,33 @@ public final class OptionsSync {
             if (previous.isPresent()) {
                 options = OptionsMerge.inheritKeys(options, states.read(previous.get()));
             }
-            SavedState state = states.save(name, record, options, false);
+            SavedState state = states.save(name, record, options, false, unshared());
             remember(state, state.order());
             return state;
         });
+    }
+
+    private Set<Shared> unshared() throws IOException {
+        Set<Shared> unshared = EnumSet.copyOf(Shared.OPTIONS);
+        unshared.retainAll(choices.off(record.id));
+        return unshared;
     }
 
     /** Applies a state to options.txt, and keeps the options that had not been saved in an automatic state. */
     public void load(SavedState state) throws IOException {
         folder.locked(() -> {
             OptionsFile current = current();
-            OptionsFile merged = OptionsMerge.apply(current, states.read(state), record.gameVersion);
+            OptionsFile merged = current;
+            Set<Shared> changing = EnumSet.noneOf(Shared.class);
+            for (Map.Entry<SavedState, Set<Shared>> source : sources(state, wanted(state), record.lastOrder)
+                    .entrySet()) {
+                merged = OptionsMerge.apply(merged, states.read(source.getKey()), record.gameVersion,
+                        source.getValue());
+                changing.addAll(source.getValue());
+            }
             // Also skips saves that are later than an older state chosen by the player.
             long order = Math.max(state.order(), states.latestSave().map(SavedState::order).orElse(0L));
-            if (hasUnsavedChanges(current)) {
+            if (hasUnsavedChanges(current, changing)) {
                 states.save(state.name(), record, current, true);
             }
             HubFolder.write(file, merged.format().getBytes(charset()));
@@ -187,12 +252,23 @@ public final class OptionsSync {
         });
     }
 
-    private boolean hasUnsavedChanges(OptionsFile current) throws IOException {
+    /** Whether loading some parts would lose any of their options. */
+    private boolean hasUnsavedChanges(OptionsFile current, Set<Shared> parts) throws IOException {
         if (current.values().isEmpty()) {
             return false;
         }
         Optional<SavedState> last = record.lastState == null ? Optional.empty() : states.find(record.lastState);
-        return last.isEmpty() || OptionsMerge.differ(current, states.read(last.get()));
+        if (last.isEmpty()) {
+            return true;
+        }
+        Set<Shared> known = EnumSet.noneOf(Shared.class);
+        for (Map.Entry<SavedState, Set<Shared>> source : sources(last.get(), parts, 0).entrySet()) {
+            if (OptionsMerge.differ(current, states.read(source.getKey()), source.getValue())) {
+                return true;
+            }
+            known.addAll(source.getValue());
+        }
+        return !known.containsAll(parts);
     }
 
     private OptionsFile current() throws IOException {

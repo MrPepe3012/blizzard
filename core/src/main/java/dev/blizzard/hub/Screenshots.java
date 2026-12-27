@@ -121,13 +121,13 @@ public final class Screenshots {
     public boolean collect(InstanceRecord instance) throws IOException {
         Path gameDir = Path.of(instance.path);
         Path source = gameDir.resolve("screenshots");
-        if (!Files.isDirectory(source)) {
+        if (!Files.isDirectory(source) || !new SyncChoices(folder).shares(instance, Shared.SCREENSHOTS)) {
             return false;
         }
         Path real = source.toRealPath();
         FileTime changed = Files.getLastModifiedTime(real);
         if (hasNothingNew(real, changed) || !real.equals(gameDir.toRealPath().resolve("screenshots"))
-                && instances.belongsToAnother(real, "screenshots", instance)) {
+                && instances.belongsToAnother(real, "screenshots", Shared.SCREENSHOTS, instance)) {
             return false;
         }
         // Files may still arrive within the same tick of the clock of the disk.

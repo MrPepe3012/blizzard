@@ -4,10 +4,12 @@ import dev.blizzard.app.FoldersModel;
 import dev.blizzard.app.FoldersModel.Added;
 import dev.blizzard.app.FoldersModel.Folder;
 import dev.blizzard.app.FoldersModel.Row;
+import dev.blizzard.hub.Shared;
 import java.io.File;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
@@ -61,7 +63,10 @@ final class FoldersView extends Section implements FolderRow.Actions {
         add.setId("add");
         add.getStyleClass().add("primary");
         add.setOnAction(event -> choose());
-        HBox header = new HBox(title, space, add);
+        Button choices = new Button(texts.get("choices"));
+        choices.setId("choices");
+        choices.setOnAction(event -> chooseForAll());
+        HBox header = new HBox(title, space, choices, add);
         header.getStyleClass().add("header");
         ScrollPane list = new ScrollPane(new VBox(empty, rows));
         list.setFitToWidth(true);
@@ -168,6 +173,29 @@ final class FoldersView extends Section implements FolderRow.Actions {
                 return null;
             }, done -> { }), this::closeDialog));
         }
+    }
+
+    private void chooseForAll() {
+        files.run(() -> model.off(null), off -> open(new ChoicesDialog(texts, texts.get("choices.all"),
+                texts.get("choices.help"), Set.of(), off, chosen -> run(() -> {
+                    model.choices().turnOff(chosen);
+                    return null;
+                }, done -> { }), this::closeDialog)), e -> showMessage(texts.error(e), true));
+    }
+
+    /** What is off, for every folder and for one of them. */
+    private record Off(Set<Shared> everywhere, Set<Shared> here) {
+    }
+
+    @Override
+    public void choose(Row row) {
+        Folder folder = row.folder();
+        files.run(() -> new Off(model.off(null), model.off(folder)), off -> open(new ChoicesDialog(texts,
+                texts.get("choices.of", folder.name()), texts.get(off.everywhere().isEmpty() ? "choices.help"
+                        : "choices.helpFixed"), off.everywhere(), off.here(), chosen -> run(() -> {
+                            model.choices().turnOff(folder.id(), chosen);
+                            return null;
+                        }, done -> { }), this::closeDialog)), e -> showMessage(texts.error(e), true));
     }
 
     @Override

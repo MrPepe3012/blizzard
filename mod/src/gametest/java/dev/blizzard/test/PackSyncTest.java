@@ -5,11 +5,14 @@ import dev.blizzard.hub.InstanceRecord;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.Pack;
 import dev.blizzard.hub.Packs;
+import dev.blizzard.hub.Shared;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -57,6 +60,14 @@ public class PackSyncTest implements FabricClientGameTest {
             client.context.waitTicks(100);
             client.check("the open game keeps one that is deleted elsewhere", Files.exists(here.resolve("Dos.zip")));
             client.check("which is not shared again: " + common(), common().equals(List.of("Uno.zip")));
+
+            SyncChoices choices = new SyncChoices(hub);
+            choices.turnOff(Set.of(Shared.PACKS));
+            pack(here.resolve("Tres.zip"), "Tres");
+            client.context.waitTicks(100);
+            client.check("nothing leaves if packs are not shared: " + common(), common().equals(List.of("Uno.zip")));
+            choices.turnOff(Set.of());
+            client.check("until they are", waitFor(() -> common().contains("Tres.zip")));
         } catch (IOException e) {
             throw new AssertionError(e);
         }

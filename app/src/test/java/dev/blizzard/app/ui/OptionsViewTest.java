@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -278,7 +279,7 @@ class OptionsViewTest extends ViewTest {
     @Test
     void explainsThatThereAreNoFolders() throws Exception {
         SavedState state = new StateStore(hub).saveEdited("Suelto",
-                new SavedState("a", "b", "c", "Borrada", Instant.EPOCH, 1, false),
+                new SavedState("a", "b", "c", "Borrada", Instant.EPOCH, 1, false, Set.of()),
                 new OptionsFile(Map.of("fov", "0.0")));
         show("es");
         assertEquals(state.name(), text("name"));

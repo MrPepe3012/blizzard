@@ -2,6 +2,7 @@ package dev.blizzard.hub;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -11,8 +12,10 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** The saved options. Each state is an options.txt, with its description in a JSON file next to it. */
@@ -28,19 +31,24 @@ public final class StateStore {
 
     public SavedState save(String name, InstanceRecord instance, OptionsFile options, boolean automatic)
             throws IOException {
-        return save(name, instance.id, instance.name, options, automatic);
+        return save(name, instance, options, automatic, Set.of());
+    }
+
+    SavedState save(String name, InstanceRecord instance, OptionsFile options, boolean automatic,
+            Set<Shared> unshared) throws IOException {
+        return save(name, instance.id, instance.name, options, automatic, unshared);
     }
 
     /** Saves an edited copy of a state, which may no longer exist. */
     public SavedState saveEdited(String name, SavedState base, OptionsFile options) throws IOException {
-        return save(name, base.instanceId(), base.instanceName(), options, false);
+        return save(name, base.instanceId(), base.instanceName(), options, false, Set.of());
     }
 
     private SavedState save(String name, String instanceId, String instanceName, OptionsFile options,
-            boolean automatic) throws IOException {
+            boolean automatic, Set<Shared> unshared) throws IOException {
         return folder.locked(() -> {
             SavedState state = new SavedState(UUID.randomUUID().toString(), name, instanceId, instanceName,
-                    Instant.ofEpochMilli(System.currentTimeMillis()), nextOrder(), automatic);
+                    Instant.ofEpochMilli(System.currentTimeMillis()), nextOrder(), automatic, unshared);
             // The description goes last: a state without it does not exist.
             HubFolder.write(optionsFile(state.id()), options.format());
             writeDescription(state);
@@ -154,6 +162,14 @@ public final class StateStore {
         return folder.options().resolve(id + ".json");
     }
 
+    private static Set<Shared> unshared(JsonObject json) {
+        Set<String> names = new HashSet<>();
+        if (json.has("unshared")) {
+            json.getAsJsonArray("unshared").forEach(part -> names.add(part.getAsString()));
+        }
+        return Shared.known(names);
+    }
+
     private static JsonObject describe(SavedState state) {
         JsonObject json = new JsonObject();
         json.addProperty("name", state.name());
@@ -162,6 +178,11 @@ public final class StateStore {
         json.addProperty("time", state.time().toString());
         json.addProperty("order", state.order());
         json.addProperty("automatic", state.automatic());
+        if (!state.unshared().isEmpty()) {
+            JsonArray unshared = new JsonArray();
+            state.unshared().stream().sorted().forEach(part -> unshared.add(part.name()));
+            json.add("unshared", unshared);
+        }
         return json;
     }
 
@@ -175,7 +196,7 @@ public final class StateStore {
             JsonObject json = GSON.fromJson(Files.readString(file), JsonObject.class);
             return Optional.of(new SavedState(id, json.get("name").getAsString(), json.get("instanceId").getAsString(),
                     json.get("instanceName").getAsString(), Instant.parse(json.get("time").getAsString()),
-                    json.get("order").getAsLong(), json.get("automatic").getAsBoolean()));
+                    json.get("order").getAsLong(), json.get("automatic").getAsBoolean(), unshared(json)));
         } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }

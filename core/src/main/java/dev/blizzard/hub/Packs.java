@@ -395,6 +395,10 @@ public final class Packs {
     public boolean sync(InstanceRecord instance, BooleanSupplier isOpen) throws IOException {
         Path gameDir = Path.of(instance.path);
         Path folder = gameDir.resolve(FOLDER);
+        if (!new SyncChoices(hub).shares(instance, Shared.PACKS)) {
+            forget(instance);
+            return false;
+        }
         if (!Files.isDirectory(gameDir) || !isCurrent(instance) || !isOwn(instance, gameDir, folder)) {
             return false;
         }
@@ -428,7 +432,7 @@ public final class Packs {
             return false;
         }
         return real.equals(gameDir.toRealPath().resolve(FOLDER))
-                || !instances.belongsToAnother(real, FOLDER, instance);
+                || !instances.belongsToAnother(real, FOLDER, Shared.PACKS, instance);
     }
 
     /** Reads the packs that are new, without locking the shared folder. Returns whether there are more. */

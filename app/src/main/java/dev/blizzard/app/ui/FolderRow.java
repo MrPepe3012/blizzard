@@ -20,6 +20,8 @@ final class FolderRow extends HBox {
     interface Actions {
         void save(Row row);
 
+        void choose(Row row);
+
         void toggle(Row row, boolean value);
 
         void remove(Row row);
@@ -36,6 +38,7 @@ final class FolderRow extends HBox {
     private final Label mod = label("dim");
     private final Label note = label("dim");
     private final Button save = new Button();
+    private final Button choose = new Button();
     private final CheckBox synchronize = new CheckBox();
     private final Button remove = new Button();
     private Row row;
@@ -62,6 +65,10 @@ final class FolderRow extends HBox {
         save.getStyleClass().add("save");
         save.setMinWidth(USE_PREF_SIZE);
         save.setOnAction(event -> actions.save(row));
+        choose.setText(texts.get("choices.choose"));
+        choose.getStyleClass().add("choose");
+        choose.setMinWidth(USE_PREF_SIZE);
+        choose.setOnAction(event -> actions.choose(row));
         synchronize.getStyleClass().add("switch");
         synchronize.setMinWidth(USE_PREF_SIZE);
         synchronize.setOnAction(event -> actions.toggle(row, synchronize.isSelected()));
@@ -72,7 +79,7 @@ final class FolderRow extends HBox {
         note.managedProperty().bind(note.visibleProperty());
         mod.managedProperty().bind(mod.visibleProperty());
         getStyleClass().add("instance");
-        getChildren().addAll(left, right, save, synchronize, remove);
+        getChildren().addAll(left, right, save, choose, synchronize, remove);
     }
 
     private static Label label(String styleClass) {
@@ -111,12 +118,20 @@ final class FolderRow extends HBox {
         });
         mod.setVisible(row.status() != Status.MISSING);
         boolean failed = !row.error().isEmpty();
-        note.setText(failed ? texts.get("error", row.error()) : row.limited() ? texts.get("limited") : "");
+        note.setText(failed ? texts.get("error", row.error()) : Stream.of(
+                row.limited() ? texts.get("limited") : "",
+                row.unshared().isEmpty() ? "" : texts.get("choices.without", row.unshared().stream().sorted()
+                        .map(thing -> texts.get("shared." + thing + ".short")).collect(Collectors.joining(", "))))
+                .filter(text -> !text.isEmpty()).collect(Collectors.joining("\n")));
         note.getStyleClass().setAll("label", failed ? "error" : "dim");
-        note.setTooltip(failed ? new Tooltip(note.getText()) : null);
+        note.setTooltip(note.getText().isEmpty() ? null : new Tooltip(note.getText()));
+        // An error can be very long.
+        note.setWrapText(!failed);
+        note.setMinHeight(failed ? USE_COMPUTED_SIZE : USE_PREF_SIZE);
         note.setVisible(!note.getText().isEmpty());
         save.setDisable(!row.hasOptions());
         save.setAccessibleText(texts.get("save.accessible", folder));
+        choose.setAccessibleText(texts.get("choices.of", folder));
         synchronize.setSelected(row.isSynchronized());
         synchronize.setAccessibleText(texts.get("synchronize", folder));
         remove.setAccessibleText(texts.get("remove.accessible", folder));

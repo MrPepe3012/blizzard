@@ -11,12 +11,16 @@ import dev.blizzard.app.FoldersModel.Row;
 import dev.blizzard.app.FoldersModel.Status;
 import dev.blizzard.app.folders.TestMods;
 import dev.blizzard.hub.HubFolder;
+import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsSync;
+import dev.blizzard.hub.Pack;
 import dev.blizzard.hub.Packs;
 import dev.blizzard.hub.Screenshots;
 import dev.blizzard.hub.Server;
 import dev.blizzard.hub.Servers;
+import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -711,5 +715,113 @@ class FoldersModelTest {
         model.synchronize();
         assertTrue(options(off).contains("fov:0.5"));
         assertEquals(Status.OFF, row("Apagada").status());
+    }
+
+    /** What is turned off neither leaves a folder nor arrives, and nothing is deleted when it is turned on again. */
+    @Test
+    void sharesOnlyWhatIsChosen() throws IOException {
+        Path pvp = fabric("PvP");
+        Path old = old("Viejo");
+        model.add(pvp);
+        model.add(old);
+        SyncChoices choices = new SyncChoices(hub);
+        String id = new Instances(hub).find(old).orElseThrow().id;
+        choices.turnOff(id, Set.of(Shared.SERVERS, Shared.PACKS, Shared.SCREENSHOTS));
+        Servers servers = new Servers(hub);
+        servers.add(new Server("Uno", "uno.example", null, null));
+        Files.createDirectories(old.resolve("screenshots"));
+        Files.write(old.resolve("screenshots/a.png"), new byte[] {1});
+        zip(old.resolve("resourcepacks/Suyo.zip"), "suyo");
+        zip(pvp.resolve("resourcepacks/De todos.zip"), "de todos");
+        settle();
+        assertEquals(List.of("De todos.zip"), new Packs(hub).list().stream().map(Pack::name).toList());
+        assertFalse(Files.exists(old.resolve("resourcepacks/De todos.zip")));
+        assertFalse(Files.exists(old.resolve("servers.dat")));
+        assertTrue(Files.exists(pvp.resolve("servers.dat")));
+        assertEquals(0, new Screenshots(hub).list().size());
+
+        choices.turnOff(id, Set.of());
+        settle();
+        assertEquals(List.of("De todos.zip", "Suyo.zip"), new Packs(hub).list().stream().map(Pack::name).toList());
+        assertTrue(Files.exists(old.resolve("resourcepacks/De todos.zip")));
+        assertTrue(Files.exists(old.resolve("servers.dat")));
+
+        // For all of them: what each one has stays there, although it is deleted in another.
+        choices.turnOff(Set.of(Shared.PACKS));
+        settle();
+        Files.delete(old.resolve("resourcepacks/De todos.zip"));
+        settle();
+        assertTrue(Files.exists(pvp.resolve("resourcepacks/De todos.zip")));
+        choices.turnOff(Set.of());
+        settle();
+        assertTrue(Files.exists(old.resolve("resourcepacks/De todos.zip")));
+    }
+
+    private void settle() throws IOException {
+        model.synchronize();
+        for (int i = 0; i < 3; i++) {
+            while (model.bringFiles()) {
+                // The rest.
+            }
+        }
+    }
+
+    private static void zip(Path file, String content) throws IOException {
+        Files.createDirectories(file.getParent());
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(file))) {
+            out.putNextEntry(new ZipEntry("pack.mcmeta"));
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void aFolderSaysWhatItDoesNotShare() throws IOException {
+        Path pvp = fabric("PvP");
+        model.add(pvp);
+        Folder folder = model.find(pvp).orElseThrow();
+        assertEquals(Set.of(), model.read().get(0).unshared());
+        model.choices().turnOff(Set.of(Shared.VIDEO));
+        model.choices().turnOff(folder.id(), Set.of(Shared.PACKS));
+        assertEquals(Set.of(Shared.VIDEO, Shared.PACKS), model.read().get(0).unshared());
+        model.remove(folder);
+        assertEquals(Set.of(), model.choices().off(folder.id()));
+    }
+
+    @Test
+    void saysThatTheChoicesAreDamaged() throws IOException {
+        Path pvp = fabric("PvP");
+        model.add(pvp);
+        save("Uno", "0.5");
+        Files.writeString(hub.root().resolve("sync.json"), "{");
+        model.synchronize();
+        assertEquals("version:5023\nfov:0.0\n", Files.readString(pvp.resolve("options.txt")));
+        assertTrue(model.read().get(0).error().contains("sync.json"), model.read().get(0).error());
+        model.choices().turnOff(Set.of());
+        model.synchronize();
+        assertEquals("", model.read().get(0).error());
+    }
+
+    @Test
+    void aFolderWithANewIdKeepsItsChoices() throws IOException {
+        Path pvp = fabric("PvP");
+        model.add(pvp);
+        model.choices().turnOff(model.find(pvp).orElseThrow().id(), Set.of(Shared.VIDEO));
+        Files.delete(pvp.resolve("config/blizzard-instance.json"));
+        model.synchronize();
+        assertEquals(Set.of(Shared.VIDEO), model.choices().off(model.find(pvp).orElseThrow().id()));
+    }
+
+    @Test
+    void aFolderThatTakesNoOptionsWaitsForNone() throws IOException {
+        Path pvp = fabric("PvP");
+        model.add(pvp);
+        model.choices().turnOff(model.find(pvp).orElseThrow().id(), Shared.OPTIONS);
+        assertEquals(Status.UP_TO_DATE, model.read().get(0).status());
+        save("Uno", "0.5");
+        assertEquals(Status.UP_TO_DATE, model.read().get(0).status());
+        model.requestEverywhere(new StateStore(hub).latestSave().orElseThrow());
+        assertEquals(Status.UP_TO_DATE, model.read().get(0).status());
+        model.synchronize();
+        assertEquals(OPTIONS, Files.readString(pvp.resolve("options.txt")));
     }
 }

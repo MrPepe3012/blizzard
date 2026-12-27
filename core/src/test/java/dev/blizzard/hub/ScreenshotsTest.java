@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -278,6 +279,18 @@ class ScreenshotsTest {
         take(real, "c.png", "3", 3);
         screenshots.collect(real);
         assertEquals(List.of("Zeta/a.png", "Alfa/b.png", "Zeta/c.png"), names());
+    }
+
+    @Test
+    void aSharedFolderIsOfWhoSharesIt() throws IOException {
+        InstanceRecord real = instance("Zeta");
+        InstanceRecord linked = instance("Alfa");
+        take(real, "a.png", "1", 1);
+        Files.createSymbolicLink(folder(linked), folder(real));
+        new SyncChoices(new HubFolder(temp.resolve("hub"))).turnOff(real.id, Set.of(Shared.SCREENSHOTS));
+        screenshots.collect(real);
+        screenshots.collect(linked);
+        assertEquals(List.of("Alfa/a.png"), names());
     }
 
     @Test

@@ -80,6 +80,8 @@ public class OptionsStatesTest implements FabricClientGameTest {
             loadOnStartCanBeDisabled();
             loadReportsFailures();
             unknownScreensReturnToOptions();
+            // For the tests that come after this one.
+            sync.setLoadsOnStart(true);
         } catch (IOException e) {
             throw new AssertionError(e);
         }

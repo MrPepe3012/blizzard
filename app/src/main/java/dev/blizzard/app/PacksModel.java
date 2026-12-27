@@ -6,6 +6,8 @@ import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.Pack;
 import dev.blizzard.hub.PackNames;
 import dev.blizzard.hub.Packs;
+import dev.blizzard.hub.Shared;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -29,6 +31,7 @@ public class PacksModel {
     /** Adding may take long, so it can run at the same time as the rest. */
     private final Packs adding;
     private final Instances instances;
+    private final SyncChoices choices;
     private final ScreenshotsModel.Explorer explorer;
 
     public PacksModel(HubFolder hub) {
@@ -39,16 +42,17 @@ public class PacksModel {
         packs = new Packs(hub);
         adding = new Packs(hub);
         instances = new Instances(hub);
+        choices = new SyncChoices(hub);
         this.explorer = explorer;
     }
 
     public final List<Item> read() throws IOException {
         Map<String, List<String>> folders = new HashMap<>();
         for (InstanceRecord record : instances.list()) {
-            if (!record.loadOnStart) {
-                continue;
-            }
             try {
+                if (!choices.shares(record, Shared.PACKS)) {
+                    continue;
+                }
                 for (String name : PackNames.active(Path.of(record.path, "options.txt"))) {
                     folders.computeIfAbsent(name, key -> new ArrayList<>()).add(record.name);
                 }

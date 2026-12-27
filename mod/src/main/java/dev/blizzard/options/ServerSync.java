@@ -5,6 +5,8 @@ import dev.blizzard.hub.InstanceRecord;
 import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.Server;
 import dev.blizzard.hub.Servers;
+import dev.blizzard.hub.Shared;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -51,7 +53,7 @@ public final class ServerSync {
                 return Optional.empty();
             }
             Servers servers = new Servers(folder.get());
-            if (!instance.get().loadOnStart) {
+            if (!new SyncChoices(folder.get()).shares(instance.get(), Shared.SERVERS)) {
                 servers.forget(instance.get());
                 return Optional.empty();
             }

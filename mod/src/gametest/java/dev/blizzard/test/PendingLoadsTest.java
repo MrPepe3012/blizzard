@@ -4,10 +4,14 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.SavedState;
 import dev.blizzard.hub.Screenshots;
+import dev.blizzard.hub.Shared;
 import dev.blizzard.hub.StateStore;
+import dev.blizzard.hub.SyncChoices;
 import dev.blizzard.options.OptionsHub;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -43,6 +47,7 @@ public class PendingLoadsTest implements FabricClientGameTest {
             waitsForResourcePacks();
             ignoresDamagedStates();
             collectsScreenshots();
+            leavesWhatIsNotShared();
             try (TestSingleplayerContext world = context.worldBuilder().create()) {
                 request(jumpSpace);
                 client.check("a world takes it", waitFor("key.keyboard.space", 70));
@@ -154,6 +159,16 @@ public class PendingLoadsTest implements FabricClientGameTest {
         OptionsHub.sync().orElseThrow().setLoadsOnStart(true);
         waitInVain();
         client.check("until it is on again", taken() == 2);
+    }
+
+    private void leavesWhatIsNotShared() throws IOException {
+        SyncChoices choices = new SyncChoices(OptionsStatesTest.folder());
+        choices.turnOff(Set.of(Shared.VIDEO));
+        Path other = Files.createDirectories(OptionsStatesTest.folder().root().resolveSibling("fov/.minecraft"));
+        Files.writeString(other.resolve("options.txt"), "version:5023\nfov:1.0\nkey_key.jump:key.keyboard.k\n");
+        request(OptionsSync.connect(OptionsStatesTest.folder(), other, 5023).save("Otra"));
+        client.check("only what is shared changes", waitFor("key.keyboard.k", 70));
+        choices.turnOff(Set.of());
     }
 
     private void ignoresDamagedStates() throws IOException {

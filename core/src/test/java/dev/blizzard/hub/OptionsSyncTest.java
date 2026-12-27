@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -403,5 +404,135 @@ class OptionsSyncTest {
         write("c", "version:1343\nfov:0.0\nkey_key.jump:57\n");
         new Instances(hub()).connect(temp.resolve("c"), 1343);
         assertEquals(List.of("key_key.jump"), app("c").omitted(state));
+    }
+
+    private SyncChoices choices() {
+        return new SyncChoices(new HubFolder(temp.resolve("hub")));
+    }
+
+    private String id(String instance) throws IOException {
+        return new Instances(new HubFolder(temp.resolve("hub"))).find(temp.resolve(instance)).orElseThrow().id;
+    }
+
+    private static final String FOUR_PARTS = "version:5023\nfov:0.0\nlang:en_us\nkey_key.jump:key.keyboard.space\n"
+            + "soundCategory_master:1.0\n";
+
+    /** Changes one option of each part. */
+    private void change(String instance, String fov, String lang, String jump, String master) throws IOException {
+        set(instance, "fov", fov);
+        set(instance, "lang", lang);
+        set(instance, "key_key.jump", jump);
+        set(instance, "soundCategory_master", master);
+    }
+
+    private String parts(String instance) throws IOException {
+        Map<String, String> options = options(instance);
+        return String.join(" ", options.get("fov"), options.get("lang"), options.get("key_key.jump"),
+                options.get("soundCategory_master"));
+    }
+
+    private void fourParts(String... instances) throws IOException {
+        for (String instance : instances) {
+            write(instance, FOUR_PARTS);
+        }
+    }
+
+    @Test
+    void onlyTakesTheChosenParts() throws IOException {
+        fourParts("a", "b", "c");
+        choices().turnOff(Set.of(Shared.SOUND));
+        choices().turnOff(id("b"), Set.of(Shared.VIDEO));
+        change("a", "0.5", "es_es", "key.keyboard.j", "0.2");
+        a.save("Uno");
+        assertTrue(b.loadOnStart().isPresent());
+        assertEquals("0.0 es_es key.keyboard.j 1.0", parts("b"));
+        assertTrue(connect("c").loadOnStart().isPresent());
+        assertEquals("0.5 es_es key.keyboard.j 1.0", parts("c"));
+        // Nothing else of B is lost, so there is nothing to keep.
+        List<SavedState> kept = automatic();
+        change("b", "0.9", "es_es", "key.keyboard.j", "0.7");
+        a.save("Dos");
+        b.loadOnStart();
+        assertEquals("0.9 es_es key.keyboard.j 0.7", parts("b"));
+        assertEquals(kept, automatic());
+    }
+
+    @Test
+    void doesNotSendThePartsThatItDoesNotShare() throws IOException {
+        fourParts("a", "b", "c");
+        choices().turnOff(id("b"), Set.of(Shared.VIDEO));
+        set("a", "fov", "0.5");
+        a.save("De A");
+        b.loadOnStart();
+        change("b", "0.9", "es_es", "key.keyboard.j", "0.2");
+        SavedState fromB = b.save("De B");
+        assertEquals("0.9", new StateStore(new HubFolder(temp.resolve("hub"))).read(fromB).values().get("fov"));
+        // C has not had that of A yet.
+        OptionsSync c = connect("c");
+        c.loadOnStart();
+        assertEquals("0.5 es_es key.keyboard.j 0.2", parts("c"));
+        // A already had it, and has changed it since.
+        set("a", "fov", "0.7");
+        connect("a").loadOnStart();
+        assertEquals("0.7 es_es key.keyboard.j 0.2", parts("a"));
+        List<SavedState> kept = automatic();
+        // C has everything, so loading something else keeps no copy.
+        set("a", "fov", "0.8");
+        a.save("Otra de A");
+        c.loadOnStart();
+        assertEquals("0.8 es_es key.keyboard.j 0.2", parts("c"));
+        assertEquals(kept, automatic());
+    }
+
+    @Test
+    void itsOwnStatesAreLoadedWhole() throws IOException {
+        fourParts("a", "b");
+        choices().turnOff(id("a"), Set.of(Shared.VIDEO));
+        change("a", "0.5", "es_es", "key.keyboard.j", "0.2");
+        SavedState old = a.save("Como estaba");
+        change("a", "0.9", "fr_fr", "key.keyboard.k", "0.9");
+        a.load(old);
+        assertEquals("0.5 es_es key.keyboard.j 0.2", parts("a"));
+        assertEquals(1, automatic().size());
+        // What was not saved can be brought back, also whole.
+        a.load(automatic().get(0));
+        assertEquals("0.9 fr_fr key.keyboard.k 0.9", parts("a"));
+    }
+
+    @Test
+    void usingAStateEverywhereSendsAllOfIt() throws IOException {
+        fourParts("a", "b");
+        choices().turnOff(id("a"), Set.of(Shared.VIDEO));
+        set("a", "fov", "0.5");
+        SavedState state = a.save("Uno");
+        new StateStore(new HubFolder(temp.resolve("hub"))).useEverywhere(state);
+        b.loadOnStart();
+        assertEquals("0.5", options("b").get("fov"));
+    }
+
+    @Test
+    void waitsForNothingIfItTakesNoOptions() throws IOException {
+        choices().turnOff(id("b"), Shared.OPTIONS);
+        set("a", "fov", "0.5");
+        SavedState save = a.save("Uno");
+        assertTrue(b.next().isEmpty());
+        assertTrue(b.loadOnStart().isEmpty());
+        assertEquals("0.0", options("b").get("fov"));
+        assertTrue(b.loadsOnStart());
+        b.requestLoad(save);
+        a.save("Dos");
+        assertEquals(save, b.pending().orElseThrow());
+    }
+
+    @Test
+    void keepsItsOwnValuesAsTheyAreWithAnOlderState() throws IOException {
+        // The game would upgrade the whole file, also what was already in its format.
+        write("a", "version:4000\nfov:0.5\nmenuBackgroundBlurriness:0.5\nlang:es_es\n");
+        write("b", "version:5023\nfov:0.0\nmenuBackgroundBlurriness:5\nlang:en_us\n");
+        choices().turnOff(id("b"), Set.of(Shared.VIDEO));
+        OptionsSync.connect(new HubFolder(temp.resolve("hub")), temp.resolve("a"), 4000).save("Viejo");
+        b.loadOnStart();
+        assertEquals(Map.of("version", "5023", "fov", "0.0", "menuBackgroundBlurriness", "5", "lang", "es_es"),
+                options("b"));
     }
 }

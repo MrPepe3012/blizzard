@@ -2,16 +2,20 @@ package dev.blizzard.test;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.blizzard.hub.HubFolder;
+import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.Server;
 import dev.blizzard.hub.Servers;
-import dev.blizzard.options.OptionsHub;
+import dev.blizzard.hub.Shared;
+import dev.blizzard.hub.SyncChoices;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
@@ -39,7 +43,7 @@ public class ServerSyncTest implements FabricClientGameTest {
             survivesChangesMeanwhile();
             hidesDirectConnections();
             savesFromAnotherThread();
-            nothingIfItIsOff();
+            nothingIfTheyAreNotShared();
             opensWithoutTheFolder(hub.root());
         } catch (IOException e) {
             throw new AssertionError(e);
@@ -163,16 +167,19 @@ public class ServerSyncTest implements FabricClientGameTest {
         check("without losing any", "uno.example dos.example", common());
     }
 
-    private void nothingIfItIsOff() throws IOException {
-        OptionsHub.sync().orElseThrow().setLoadsOnStart(false);
+    private void nothingIfTheyAreNotShared() throws IOException {
+        SyncChoices choices = new SyncChoices(OptionsStatesTest.folder());
+        String id = new Instances(OptionsStatesTest.folder())
+                .find(FabricLoader.getInstance().getGameDir()).orElseThrow().id;
+        choices.turnOff(id, Set.of(Shared.SERVERS));
         servers.add(new Server("Tres", "tres.example", null, null));
         client.click("Refresh");
-        check("nothing arrives if the instance is off", "uno.example dos.example", shown());
+        check("nothing arrives if servers are not shared", "uno.example dos.example", shown());
         select(0);
         client.click("Delete");
         client.click("Delete");
         check("and nothing leaves", "uno.example dos.example tres.example", common());
-        OptionsHub.sync().orElseThrow().setLoadsOnStart(true);
+        choices.turnOff(id, Set.of());
         client.click("Refresh");
         client.check("turning it on again deletes nothing: " + shown(), shown().split(" ").length == 3);
     }

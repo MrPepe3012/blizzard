@@ -38,20 +38,10 @@ public final class FileWatch {
     public static void register() {
         OptionsHub.folder().ifPresent(folder -> {
             Screenshots screenshots = new Screenshots(folder);
-            start(new FileWatch(folder, "screenshots", instance -> {
-                if (instance.loadOnStart) {
-                    screenshots.collect(instance);
-                }
-            }));
+            start(new FileWatch(folder, "screenshots", screenshots::collect));
             Packs packs = new Packs(folder);
-            start(new FileWatch(folder, "resource packs", instance -> {
-                if (instance.loadOnStart) {
-                    // The game is open, so what it may be using has to wait.
-                    packs.sync(instance, () -> true);
-                } else {
-                    packs.forget(instance);
-                }
-            }));
+            // The game is open, so what it may be using has to wait.
+            start(new FileWatch(folder, "resource packs", instance -> packs.sync(instance, () -> true)));
         });
     }
 
