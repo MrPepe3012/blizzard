@@ -2,6 +2,8 @@
   "required": true,
   "package": "dev.blizzard.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["HudMixin", "OptionsSubScreenAccessor", "ServerListMixin"],
+  "client": ["DirectoryLockMixin", "HudMixin", "LevelDirectoryMixin", "LevelStorageAccessMixin",
+    "LevelStorageSourceMixin", "LevelSummaryMixin", "OptionsSubScreenAccessor", "SelectWorldScreenAccessor",
+    "ServerListMixin", "WorldListEntryMixin", "WorldOpenFlowsMixin", "WorldSelectionListAccessor"],
   "injectors": { "defaultRequire": 1 }
 }

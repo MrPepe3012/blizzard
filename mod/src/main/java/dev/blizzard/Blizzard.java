@@ -7,6 +7,7 @@ import dev.blizzard.gui.HubScreen;
 import dev.blizzard.options.FileWatch;
 import dev.blizzard.options.OptionsButtons;
 import dev.blizzard.options.PendingLoads;
+import dev.blizzard.worlds.WorldListWatch;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -34,6 +35,7 @@ public final class Blizzard implements ClientModInitializer {
         OptionsButtons.register();
         PendingLoads.register();
         FileWatch.register();
+        WorldListWatch.register();
 
         KeyMappingHelper.registerKeyMapping(OPEN_KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

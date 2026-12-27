@@ -70,5 +70,8 @@
   "blizzard.options.load.empty": "Aún no hay opciones guardadas. Use SAVE para crear las primeras.",
   "blizzard.options.load.failed": "No se pudo cargar. Consulte el registro del juego.",
   "blizzard.options.load.setting_failed": "No se pudo guardar el cambio. Consulte el registro del juego.",
-  "blizzard.options.load.done": "Opciones cargadas"
+  "blizzard.options.load.done": "Opciones cargadas",
+  "blizzard.world.shared": "Compartido",
+  "blizzard.world.in_use": "En uso en «%s»",
+  "blizzard.world.in_use.unknown": "En uso en otra carpeta"
 }

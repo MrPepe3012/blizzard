@@ -70,5 +70,8 @@
   "blizzard.options.load.empty": "There are no saved options yet. Use SAVE to create the first ones.",
   "blizzard.options.load.failed": "Could not load. See the game log.",
   "blizzard.options.load.setting_failed": "Could not save the change. See the game log.",
-  "blizzard.options.load.done": "Options loaded"
+  "blizzard.options.load.done": "Options loaded",
+  "blizzard.world.shared": "Shared",
+  "blizzard.world.in_use": "In use in “%s”",
+  "blizzard.world.in_use.unknown": "In use in another instance"
 }

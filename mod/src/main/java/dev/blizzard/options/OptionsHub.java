@@ -34,7 +34,7 @@ public final class OptionsHub implements PreLaunchEntrypoint {
     }
 
     /** Empty if it cannot be used. */
-    static Optional<HubFolder> folder() {
+    public static Optional<HubFolder> folder() {
         return Optional.ofNullable(folder);
     }
 

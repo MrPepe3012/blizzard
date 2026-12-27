@@ -84,7 +84,7 @@ public record HubFolder(Path root) {
         return root.resolve("trash/resourcepacks");
     }
 
-    Path worlds() {
+    public Path worlds() {
         return root.resolve("worlds");
     }
 
