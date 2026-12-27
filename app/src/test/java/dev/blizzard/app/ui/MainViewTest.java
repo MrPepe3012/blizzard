@@ -30,8 +30,11 @@ class MainViewTest extends ViewTest {
 
     @Override
     void update() throws Exception {
-        main.refresh().get();
-        settle();
+        // The second time also waits for the options of the selected state.
+        for (int i = 0; i < 2; i++) {
+            main.refresh().get();
+            settle();
+        }
     }
 
     @Test

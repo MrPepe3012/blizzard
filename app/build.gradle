@@ -49,6 +49,8 @@ java {
 }
 
 test {
+	// The log is all that remains of a failure on Windows.
+	testLogging.exceptionFormat = 'full'
 	useJUnitPlatform {
 		excludeTags 'installer'
 	}

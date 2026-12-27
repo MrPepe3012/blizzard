@@ -23,26 +23,23 @@ class FileExplorerTest {
         Path file = Files.write(folder.resolve("2026-12-27_10.00.00.png"), new byte[1]);
         FileExplorer.show(file);
         Thread.sleep(15_000);
-        look("quoted");
+        String text = look("quoted");
         new ProcessBuilder("explorer.exe", "/select," + file).start();
         Thread.sleep(8_000);
-        look("one argument");
+        text += look("one argument");
         new ProcessBuilder("explorer.exe", folder.toString()).start();
         Thread.sleep(8_000);
-        look("folder");
-        org.junit.jupiter.api.Assertions.fail("diagnosis");
+        text += look("folder");
+        text += InstallerTest.powershell("Start-Process explorer.exe -ArgumentList '" + temp + "'; Start-Sleep 6; "
+                + "whoami; query user; (Get-CimInstance Win32_Process -Filter \"name='explorer.exe'\").CommandLine");
+        text += look("from powershell");
+        org.junit.jupiter.api.Assertions.fail(text);
     }
 
-    private static void look(String name) throws Exception {
-        String text = ("DIAG " + name + ": " + InstallerTest.powershell("Get-Process explorer | ForEach-Object {"
+    private static String look(String name) throws Exception {
+        return "DIAG " + name + ": " + InstallerTest.powershell("Get-Process explorer | ForEach-Object {"
                 + " 'process ' + $_.Id + ' ' + $_.SessionId + ' ' + $_.MainWindowTitle }; " + WINDOWS
                 + "'window ' + $_.LocationURL; $_.Document.SelectedItems() | ForEach-Object { 'selected ' + $_.Path } }")
-                .replaceAll("\\R", " | ") + "\n");
-        java.awt.Dimension size = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
-        java.io.File picture = new java.io.File(System.getProperty("blizzard.screenshots"), "explorer-" + name + ".png");
-        picture.getParentFile().mkdirs();
-        Files.writeString(picture.toPath().resolveSibling("diag.txt"), text,
-                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
-        javax.imageio.ImageIO.write(new java.awt.Robot().createScreenCapture(new java.awt.Rectangle(size)), "png", picture);
+                .replaceAll("\\R", " | ") + "\n";
     }
 }
