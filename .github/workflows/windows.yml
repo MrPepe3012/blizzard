@@ -23,8 +23,6 @@ jobs:
           java-version: 25
       # On demand, because these tests do not need the mod, which would download Minecraft.
       - run: .\gradlew.bat :core:test :app:test --configure-on-demand --no-daemon --console=plain
-      # Temporary, for the plan of the worlds.
-      - run: Write-Output ("::notice title=worlds::" + ((Get-Content -Encoding utf8 app/build/screenshots/diag.txt) -join "%0A"))
       - uses: actions/upload-artifact@v7
         if: always()
         with:
