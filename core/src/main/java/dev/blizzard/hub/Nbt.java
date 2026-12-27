@@ -110,16 +110,17 @@ final class Nbt {
             throw new IOException("Damaged file: too many levels");
         }
         switch (type) {
-            case BYTE -> skipBytes(in, 1);
-            case SHORT -> skipBytes(in, Short.BYTES);
-            case INT, FLOAT -> skipBytes(in, Integer.BYTES);
-            case LONG, DOUBLE -> skipBytes(in, Long.BYTES);
+            case BYTE, SHORT, INT, FLOAT, LONG, DOUBLE -> skipBytes(in, size(type));
             case BYTES -> skipBytes(in, in.readInt());
             case STRING -> skipBytes(in, in.readUnsignedShort());
             case LIST -> {
                 byte items = in.readByte();
                 int count = in.readInt();
-                for (int i = 0; i < count && items != END; i++) {
+                if (items <= DOUBLE) {
+                    skipBytes(in, (long) count * size(items));
+                    return;
+                }
+                for (int i = 0; i < count; i++) {
                     skip(in, items, depth + 1);
                 }
             }
@@ -133,6 +134,17 @@ final class Nbt {
             case LONGS -> skipBytes(in, (long) in.readInt() * Long.BYTES);
             default -> throw new IOException("Damaged file: unknown type " + type);
         }
+    }
+
+    /** That of a number. */
+    private static int size(int type) {
+        return switch (type) {
+            case BYTE -> 1;
+            case SHORT -> Short.BYTES;
+            case INT, FLOAT -> Integer.BYTES;
+            case LONG, DOUBLE -> Long.BYTES;
+            default -> 0;
+        };
     }
 
     private static void skipBytes(DataInputStream in, long count) throws IOException {

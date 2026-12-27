@@ -36,13 +36,12 @@ public final class WorldUse implements AutoCloseable {
     private final FileChannel channel;
     private boolean closed;
 
-    private WorldUse(World world, Path file, FileChannel channel) {
-        this.world = world;
+    private WorldUse(Path file, FileChannel channel) {
         this.file = file;
         this.channel = channel;
     }
 
-    /** The world as it was when this program began to use it. */
+    /** The world as it was when this program began to use it, or null if it was not there yet. */
     public World world() {
         return world;
     }
@@ -52,16 +51,17 @@ public final class WorldUse implements AutoCloseable {
         world = now;
     }
 
-    static WorldUse take(World world, Path lock, String owner) throws IOException {
+    /** {@code name} is that of the world. */
+    static WorldUse take(String name, Path lock, String owner) throws IOException {
         Path file = lock.toAbsolutePath().normalize();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS);
         while (true) {
-            FileChannel channel = tryTake(world, file, owner);
+            FileChannel channel = tryTake(name, file, owner);
             if (channel != null) {
-                return new WorldUse(world, file, channel);
+                return new WorldUse(file, channel);
             }
             if (System.nanoTime() > deadline) {
-                throw new InUse(world.name(), readOwner(file));
+                throw new InUse(name, readOwner(file));
             }
             try {
                 Thread.sleep(RETRY_MS);
@@ -73,10 +73,10 @@ public final class WorldUse implements AutoCloseable {
     }
 
     /** Null if another program has it. */
-    private static FileChannel tryTake(World world, Path file, String owner) throws IOException {
+    private static FileChannel tryTake(String world, Path file, String owner) throws IOException {
         synchronized (HELD) {
             if (HELD.containsKey(file)) {
-                throw new InUse(world.name(), HELD.get(file));
+                throw new InUse(world, HELD.get(file));
             }
             FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.READ,
                     StandardOpenOption.WRITE);
@@ -86,10 +86,10 @@ public final class WorldUse implements AutoCloseable {
                 if (lock == null) {
                     return null;
                 }
-                ByteBuffer name = StandardCharsets.UTF_8.encode(owner);
+                ByteBuffer content = StandardCharsets.UTF_8.encode(owner);
                 channel.truncate(0);
-                while (name.hasRemaining()) {
-                    channel.write(name);
+                while (content.hasRemaining()) {
+                    channel.write(content);
                 }
                 HELD.put(file, owner);
                 taken = true;

@@ -1,19 +1,29 @@
 package dev.blizzard.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class WorldsTest {
@@ -118,5 +128,254 @@ class WorldsTest {
 
     private List<String> visible(InstanceRecord instance) throws IOException {
         return worlds.visibleTo(instance).stream().map(world -> world.folder().getFileName().toString()).toList();
+    }
+
+    // Sharing.
+
+    private Path save(String instance, String name) throws IOException {
+        Path world = TestWorlds.create(temp.resolve(instance).resolve("saves").resolve(name));
+        Files.createDirectories(world.resolve("data/vacía"));
+        return world;
+    }
+
+    /** Without the lock of the game, which is not a part of the world. */
+    private static List<String> content(Path world) throws IOException {
+        List<String> content = new ArrayList<>(TestWorlds.content(world));
+        content.removeIf(line -> line.startsWith("session.lock"));
+        return content;
+    }
+
+    /** As if the shared folder was in another disk. */
+    private static class OtherDisk extends WorldFiles {
+        @Override
+        void move(Path from, Path to) throws IOException {
+            if (isInSaves(from) != isInSaves(to)) {
+                throw new AtomicMoveNotSupportedException(from.toString(), to.toString(), "other disk");
+            }
+            super.move(from, to);
+        }
+
+        private static boolean isInSaves(Path path) {
+            return !path.toString().contains("hub");
+        }
+    }
+
+    private void sharesAndGivesBack() throws IOException {
+        Path world = save("PvP", "Mi mundo");
+        List<String> before = content(world);
+        World shared = worlds.share(world, Progress.NONE);
+        assertFalse(Files.exists(world));
+        assertEquals(before, content(shared.folder()));
+        assertEquals(List.of("Mi mundo"), names());
+        assertEquals(shared, worlds.list().get(0));
+
+        Files.createDirectories(temp.resolve("Otra/saves/Mi mundo"));
+        worlds.setHidden(shared, "a", true);
+        Path back = worlds.giveBack(shared, temp.resolve("Otra"), Progress.NONE);
+        assertEquals(temp.resolve("Otra/saves/Mi mundo (2)"), back);
+        assertEquals(before, content(back));
+        assertEquals(List.of(), names());
+        assertEquals(List.of(), worlds.deleted());
+        assertEquals(List.of(), leftovers());
+    }
+
+    /** What is in the folders besides worlds and locks. */
+    private List<Path> leftovers() throws IOException {
+        List<Path> found = new ArrayList<>();
+        for (String instance : List.of("PvP", "Otra")) {
+            if (Files.isDirectory(temp.resolve(instance).resolve("saves"))) {
+                try (Stream<Path> files = Files.list(temp.resolve(instance).resolve("saves"))) {
+                    files.filter(file -> file.getFileName().toString().startsWith(".")).forEach(found::add);
+                }
+            }
+        }
+        for (Path folder : List.of(root.resolve("worlds"), temp.resolve("PvP"), temp.resolve("Otra"))) {
+            if (Files.isDirectory(folder)) {
+                try (Stream<Path> files = Files.list(folder)) {
+                    files.filter(file -> !file.endsWith("saves") && !file.toString().endsWith(".in-use"))
+                            .filter(file -> !Files.exists(file.resolve(".blizzard.json"))
+                                    || !file.getParent().equals(root.resolve("worlds"))).forEach(found::add);
+                }
+            }
+        }
+        return found;
+    }
+
+    @Test
+    void sharesInOneMove() throws IOException {
+        sharesAndGivesBack();
+    }
+
+    @Test
+    void sharesFromAnotherDisk() throws IOException {
+        worlds = new Worlds(new HubFolder(root), new OtherDisk());
+        sharesAndGivesBack();
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void sharesFromARealDisk() throws IOException {
+        root = Files.createTempDirectory(Path.of("/dev/shm"), "hub");
+        try {
+            worlds = new Worlds(new HubFolder(root));
+            sharesAndGivesBack();
+        } finally {
+            new WorldFiles().delete(root);
+        }
+    }
+
+    @Test
+    void neverLosesIt() throws IOException {
+        for (boolean otherDisk : new boolean[] {false, true}) {
+            boolean done = false;
+            for (int cut = 1; !done; cut++) {
+                String name = "Mundo " + otherDisk + cut;
+                Path world = save("PvP", name);
+                List<String> before = content(world);
+                CutShort files = new CutShort(cut, otherDisk);
+                try {
+                    new Worlds(new HubFolder(root), files).share(world, Progress.NONE);
+                    done = true;
+                    assertTrue(cut >= (otherDisk ? 10 : 3), "every step was tried: " + cut);
+                } catch (CutShort.Cut e) {
+                    // The next one works, whatever was left.
+                }
+                assertTrue(whole(before, name, "PvP"), "sharing " + name);
+                if (Files.exists(world.resolve("level.dat"))) {
+                    worlds.share(world, Progress.NONE);
+                }
+            }
+            done = false;
+            for (int cut = 1; !done; cut++) {
+                String name = "Devuelto " + otherDisk + cut;
+                World shared = worlds.share(save("PvP", name), Progress.NONE);
+                List<String> before = content(shared.folder());
+                CutShort files = new CutShort(cut, otherDisk);
+                try {
+                    new Worlds(new HubFolder(root), files).giveBack(shared, temp.resolve("Otra"), Progress.NONE);
+                    done = true;
+                } catch (CutShort.Cut e) {
+                    // The next one works, whatever was left.
+                }
+                assertTrue(whole(before, name, "Otra"), "giving back " + name);
+            }
+        }
+        // Nothing that was left takes space forever.
+        worlds.giveBack(worlds.share(save("PvP", "Último"), Progress.NONE), temp.resolve("Otra"), Progress.NONE);
+        assertEquals(List.of(), leftovers());
+    }
+
+    /** Whether the player can see a whole world with a name. */
+    private boolean whole(List<String> expected, String name, String instance) throws IOException {
+        Path saved = temp.resolve(instance).resolve("saves").resolve(name);
+        boolean here = Files.exists(saved.resolve("level.dat")) && content(saved).equals(expected);
+        for (World world : worlds.list()) {
+            here |= world.name().equals(name) && content(world.folder()).equals(expected);
+        }
+        return here;
+    }
+
+    @Test
+    void anErrorLeavesEverythingAsItWas() throws IOException {
+        Path world = save("PvP", "Mundo");
+        List<String> before = content(world);
+        for (boolean otherDisk : new boolean[] {false, true}) {
+            WorldFiles failing = new CutShort(Integer.MAX_VALUE, otherDisk) {
+                @Override
+                void move(Path from, Path to) throws IOException {
+                    if (!otherDisk || from.toString().endsWith(".tmp")) {
+                        throw new AccessDeniedException(from.toString());
+                    }
+                    super.move(from, to);
+                }
+            };
+            assertThrows(AccessDeniedException.class, () -> new Worlds(new HubFolder(root), failing).share(world,
+                    Progress.NONE));
+            assertEquals(before, content(world));
+            assertEquals(List.of(), names());
+            assertEquals(List.of(), leftovers());
+        }
+    }
+
+    @Test
+    void aChangeDuringTheCopyStopsIt() throws IOException {
+        worlds = new Worlds(new HubFolder(root), new OtherDisk());
+        Path world = save("PvP", "Mundo");
+        assertThrows(IOException.class, () -> worlds.share(world, (done, total) -> {
+            if (done == total) {
+                Files.writeString(world.resolve("region/r.0.0.mca"), "otros bloques");
+            }
+        }));
+        assertEquals("otros bloques", Files.readString(world.resolve("region/r.0.0.mca")));
+        assertEquals(List.of(), names());
+        assertEquals(List.of(), leftovers());
+    }
+
+    @Test
+    void refusesWhatCannotBeShared() throws Exception {
+        Path world = save("PvP", "Mundo");
+        List<String> before = TestWorlds.content(world);
+        try (WorldProcess game = new WorldProcess(root, "")) {
+            assertEquals("ok", game.ask("lock " + world.resolve("session.lock")));
+            assertThrows(InUse.class, () -> worlds.share(world, Progress.NONE));
+        }
+        assertThrows(IOException.class, () -> worlds.share(world.resolve("region"), Progress.NONE));
+        assertThrows(NoSpace.class, () -> new Worlds(new HubFolder(root), new OtherDisk() {
+            @Override
+            long free(Path folder) {
+                return 5;
+            }
+        }).share(world, Progress.NONE));
+        Files.createSymbolicLink(world.resolveSibling("Enlace"), world);
+        assertThrows(HasLinks.class, () -> worlds.share(world.resolveSibling("Enlace"), Progress.NONE));
+        assertEquals(before, TestWorlds.content(world));
+        assertEquals(List.of(), names());
+        assertEquals(List.of(), leftovers());
+    }
+
+    @Test
+    void oneInUseStaysWhereItIs() throws IOException {
+        World shared = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        try (WorldUse use = worlds.use(shared, "PvP")) {
+            assertEquals("PvP", assertThrows(InUse.class, () -> worlds.delete(shared)).owner());
+            assertThrows(InUse.class, () -> worlds.giveBack(shared, temp.resolve("PvP"), Progress.NONE));
+        }
+        assertEquals(List.of("Mundo"), names());
+    }
+
+    @Test
+    void deletesAndRestores() throws IOException {
+        World shared = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        worlds.setHidden(shared, "a", true);
+        List<String> before = content(shared.folder());
+        Worlds.Deleted deleted = worlds.delete(shared);
+        assertEquals(List.of(), names());
+        assertEquals(List.of(deleted), worlds.deleted());
+        assertEquals("Mundo", deleted.name());
+        assertTrue(deleted.size() > 100, deleted.toString());
+        assertTrue(Duration.between(deleted.time(), Instant.now()).toSeconds() < 60, deleted.toString());
+        worlds.emptyTrash(Instant.now().minusSeconds(60));
+
+        World restored = worlds.restore(deleted);
+        assertEquals(shared.id(), restored.id());
+        assertEquals(Set.of("a"), restored.hiddenFrom());
+        assertEquals(before, content(restored.folder()));
+        assertEquals(List.of(), worlds.deleted());
+
+        worlds.delete(restored);
+        worlds.emptyTrash(Instant.now().plusSeconds(60));
+        assertEquals(List.of(), worlds.deleted());
+        assertEquals(List.of(), names());
+        assertThrows(IOException.class, () -> worlds.restore(deleted));
+    }
+
+    /** What the game left next to it when it was closed in the middle of a conversion may be useful. */
+    @Test
+    void whatWasNextToAWorldGoesToTheTrash() throws IOException {
+        World shared = worlds.share(save("PvP", "Mundo"), Progress.NONE);
+        TestWorlds.create(shared.folder().resolveSibling("Mundo OUTDATED"));
+        worlds.giveBack(shared, temp.resolve("Otra"), Progress.NONE);
+        assertEquals(List.of("Mundo OUTDATED"), worlds.deleted().stream().map(Worlds.Deleted::name).toList());
+        assertEquals(List.of(), names());
     }
 }

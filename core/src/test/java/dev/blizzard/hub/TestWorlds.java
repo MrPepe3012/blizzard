@@ -4,10 +4,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 
 /** Worlds as the game saves them. */
@@ -57,6 +60,18 @@ final class TestWorlds {
     static void write(Path file, Map<String, Object> level) throws IOException {
         try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(file))) {
             out.write(Nbt.write(level));
+        }
+    }
+
+    /** Every file with its content, and every folder. */
+    static List<String> content(Path world) throws IOException {
+        try (Stream<Path> files = Files.walk(world)) {
+            List<String> lines = new ArrayList<>();
+            for (Path file : files.sorted().toList()) {
+                lines.add(world.relativize(file).toString().replace('\\', '/')
+                        + (Files.isDirectory(file) ? "/" : " " + Arrays.hashCode(Files.readAllBytes(file))));
+            }
+            return lines;
         }
     }
 }

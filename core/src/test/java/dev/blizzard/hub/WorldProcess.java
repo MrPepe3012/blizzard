@@ -2,8 +2,12 @@ package dev.blizzard.hub;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 /** Another program that uses worlds. It obeys what it reads, and answers each line with another one. */
 final class WorldProcess implements AutoCloseable {
@@ -17,7 +21,7 @@ final class WorldProcess implements AutoCloseable {
         answers = process.inputReader(StandardCharsets.UTF_8);
     }
 
-    /** "use ID", "release" or "repeat ID": 200 times, one after another. */
+    /** "use ID", "release", "lock FILE" or "repeat ID": 200 times, one after another. */
     String ask(String line) throws IOException {
         tell(line);
         return answers.readLine();
@@ -44,14 +48,20 @@ final class WorldProcess implements AutoCloseable {
     public static void main(String[] args) throws IOException {
         Worlds worlds = new Worlds(new HubFolder(Path.of(args[0])));
         WorldUse use = null;
-        BufferedReader lines = new BufferedReader(new java.io.InputStreamReader(System.in, StandardCharsets.UTF_8));
-        java.io.PrintStream out = new java.io.PrintStream(System.out, true, StandardCharsets.UTF_8);
+        BufferedReader lines = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         for (String line = lines.readLine(); line != null; line = lines.readLine()) {
             String[] words = line.split(" ");
             try {
                 switch (words[0]) {
                     case "use" -> use = worlds.use(worlds.find(words[1]).orElseThrow(), args[1]);
                     case "release" -> use.close();
+                    case "lock" -> {
+                        // As the game does while it plays a world.
+                        if (FileChannel.open(Path.of(line.substring(5)), StandardOpenOption.WRITE).tryLock() == null) {
+                            throw new IOException("locked");
+                        }
+                    }
                     default -> {
                         World world = worlds.find(words[1]).orElseThrow();
                         for (int i = 0; i < 200; i++) {
