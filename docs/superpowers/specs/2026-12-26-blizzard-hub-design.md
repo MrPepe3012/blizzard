@@ -75,10 +75,13 @@ Reglas para combinar un estado con una instancia:
 - Hay una sola lista. Añadir, editar, ordenar o eliminar un servidor en una instancia vale para todas.
 - El mod trae la lista al abrir la pantalla Multijugador y envía los cambios al guardarla.
 - Si dos instancias cambian la lista a la vez, se combinan los cambios comparándolos con la última lista que recibió cada una. Dos cambios sobre el mismo servidor los gana el último.
+- Los de Conexión directa no se comparten. Lo eliminado se guarda 30 días.
+- La aplicación hace lo mismo en las carpetas sin el mod, y solo cambia su archivo con el juego cerrado.
 
 ### Resource packs
 
-- Todas las instancias conectadas usan la misma carpeta. Cada una decide qué packs activa.
+- Todas las instancias conectadas tienen los mismos packs, solo los `.zip`. Cada una decide cuáles activa.
+- Los nuevos llegan con el juego abierto. Cambiar, renombrar o eliminar espera a que se cierre. Lo eliminado se guarda 30 días.
 - Al conectar una instancia, sus packs pasan a la carpeta común. Los idénticos se guardan una vez. Si dos distintos se llaman igual, el segundo se renombra y se corrige en las opciones de su instancia.
 
 ### Mundos
@@ -133,7 +136,7 @@ instances/<id>.json      nombre, ruta, versión, qué sincroniza, último estado
 options/<id>.txt|.json   estado tal como lo escribió Minecraft, y su nombre, fecha, orden e instancia
 screenshots/<instancia>/
 servers/servers.dat      lista común, y la última que recibió cada instancia
-resourcepacks/
+resourcepacks/           los packs, y .blizzard.json con sus huellas y lo que ha visto cada instancia
 worlds/<id>/             mundo, y al lado su registro: última versión, mods e instancia que lo usa
 backups/  trash/
 ```
@@ -156,8 +159,8 @@ backups/  trash/
 
 ### Enlaces
 
-- Los mundos compartidos y la carpeta de packs se enlazan desde cada instancia. Los packs no se enlazan uno a uno porque Minecraft rechaza esos enlaces.
-- Las capturas usan un enlace duro si están en el mismo disco, que no ocupa espacio extra, y una copia si no.
+- Los mundos compartidos se enlazan desde cada instancia.
+- Las capturas y cada resource pack usan un enlace duro si están en el mismo disco, que no ocupa espacio extra, y una copia si no. Minecraft acepta packs así, y rechaza los que son un enlace simbólico. La carpeta de cada instancia sigue siendo suya: borrarla no afecta a las demás.
 
 ## Lo comprobado y lo que falta
 

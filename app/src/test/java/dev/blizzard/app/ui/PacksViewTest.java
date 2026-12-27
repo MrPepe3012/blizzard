@@ -150,7 +150,7 @@ class PacksViewTest extends ViewTest {
         show("es");
         String size = "[0-9]+(,[0-9])? KB";
         List<String> details = List.of(texts("detail").split("\\|"));
-        assertTrue(details.get(0).matches(size), details.get(0));
+        assertTrue(details.get(0).matches(size + " · No está activo"), details.get(0));
         assertTrue(details.get(1).matches(size + " · Activo en PvP, Survival"), details.get(1));
         Files.writeString(temp.resolve("Otra/.minecraft/options.txt"), "resourcePacks:[\"Clásico.zip\"]\n");
         // One that cannot be read does not stop the rest.

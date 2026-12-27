@@ -11,6 +11,8 @@ import dev.blizzard.hub.Instances;
 import dev.blizzard.hub.OptionsSync;
 import dev.blizzard.hub.Screenshot;
 import dev.blizzard.hub.Screenshots;
+import dev.blizzard.hub.Server;
+import dev.blizzard.hub.Servers;
 import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Toolkit;
@@ -22,6 +24,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -114,6 +118,10 @@ class InstallerTest {
         Path folder = temp.resolve("José Ángel/Blizzard");
         program = folder.resolve("Blizzard.exe");
 
+        Path pack = zip(Files.createDirectories(fabric.resolve("resourcepacks")).resolve("Fácil 32x.zip"));
+        Path sharedPack = old.resolve("resourcepacks/Fácil 32x.zip");
+        Files.copy(servers("clásico.example"), fabric.resolve("servers.dat"));
+
         msiexec("/i", msi, "INSTALLDIR=\"" + folder + "\"");
         try {
             Path shortcut = Path.of(powershell("[Environment]::GetFolderPath('Desktop')")).resolve("Blizzard.lnk");
@@ -121,7 +129,7 @@ class InstallerTest {
             assertEquals(List.of("ff0c1014", "True"), icon());
             Process game = OpenGamesTest.open(old);
             open("--background");
-            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.8.0+26.3.jar")));
+            await("the mod is installed", () -> Files.exists(fabric.resolve("mods/Blizzard-1.9.0+26.3.jar")));
             assertTrue(Files.exists(fabric.resolve("mods/fabric-api-0.161.0+26.3.jar")));
             await("the command of Prism is removed", () -> !Files.readString(prism).contains("Sync"));
             await("it starts with Windows", () -> !autostart().isEmpty());
@@ -139,10 +147,14 @@ class InstallerTest {
             Files.write(taken, image);
             await("the screenshot is collected", () -> !collected().isEmpty());
             assertTrue(Files.isSameFile(taken, collected().getFirst()), collected().toString());
+            await("the resource pack reaches the open game", () -> Files.exists(sharedPack));
+            assertTrue(Files.isSameFile(pack, sharedPack));
             assertEquals(OPTIONS, Files.readString(old.resolve("options.txt")));
+            assertFalse(Files.exists(old.resolve("servers.dat")));
             game.getOutputStream().close();
             game.waitFor();
             await("the options are loaded", () -> Files.readString(old.resolve("options.txt")).equals(LOADED));
+            await("the server arrives", () -> hasServer(old, "clásico.example"));
 
             // As a double click does. The program that is already open shows its window.
             powershell("$env:BLIZZARD_HOME = '" + hub.root() + "'; Invoke-Item '" + shortcut + "'");
@@ -169,8 +181,31 @@ class InstallerTest {
         assertEquals("", powershell("Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter Blizzard*"));
         assertEquals("", autostart());
         assertEquals(LOADED, Files.readString(old.resolve("options.txt")));
+        assertTrue(Files.isSameFile(pack, sharedPack));
+        assertTrue(hasServer(old, "clásico.example") && hasServer(fabric, "clásico.example"));
         assertEquals(1, collected().size());
         assertArrayEquals(TestImages.png(640, 360), Files.readAllBytes(collected().getFirst()));
+    }
+
+    private static Path zip(Path file) throws Exception {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("pack.mcmeta"));
+            zip.write("{}".getBytes(StandardCharsets.UTF_8));
+        }
+        return file;
+    }
+
+    /** A list as the game writes it. */
+    private Path servers(String address) throws Exception {
+        HubFolder other = new HubFolder(temp.resolve("other hub"));
+        new Servers(other).add(new Server("Clásico", address, null, null));
+        return other.root().resolve("servers/servers.dat");
+    }
+
+    private static boolean hasServer(Path folder, String address) throws Exception {
+        Path file = folder.resolve("servers.dat");
+        return Files.exists(file) && Files.readString(file, StandardCharsets.ISO_8859_1)
+                .contains(new String(address.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1));
     }
 
     /** The color of a corner of the icon of the program, and whether the color of the letters is in it. */

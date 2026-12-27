@@ -45,8 +45,8 @@ final class PackRow extends ListRow<Item> {
         String called = PacksView.name(pack.name());
         String size = texts.size(pack.size());
         setText(name, called);
-        setText(detail, item.activeIn().isEmpty() ? size
-                : size + " · " + texts.get("packs.active", String.join(", ", item.activeIn())));
+        setText(detail, size + " · " + (item.activeIn().isEmpty() ? texts.get("packs.inactive")
+                : texts.get("packs.active", String.join(", ", item.activeIn()))));
         setAccessibleText(called + ", " + detail.getText());
         reveal.setAccessibleText(texts.get("screenshots.reveal") + " " + called);
         delete.setAccessibleText(texts.get("options.delete") + " " + called);

@@ -1,6 +1,6 @@
 # Blizzard
 
-Una sola carpeta de opciones para todos sus Minecraft. Lo que guarde en uno llega a los demás.
+Las mismas opciones, servidores, resource packs y capturas en todos sus Minecraft. Lo que cambie en uno llega a los demás.
 
 Tiene dos partes:
 
@@ -27,8 +27,8 @@ Pulse **Agregar carpeta…** o arrastre las carpetas a la ventana. Blizzard guar
 | Varias versiones con mods | Pregunta antes de instalar el mod, porque las demás no se abrirían |
 
 - **SAVE** guarda las opciones de esa carpeta. Las demás carpetas activadas las reciben.
-- **El interruptor** deja de enviarle opciones sin quitarla de la lista.
-- **Quitar** retira el mod. Las opciones, los mundos y los demás mods no se tocan.
+- **El interruptor** deja de sincronizarla sin quitarla de la lista. Al encenderlo otra vez se suma lo que tenga, sin borrar nada.
+- **Quitar** retira el mod. Las opciones, los servidores, los resource packs, los mundos y los demás mods se quedan como estén.
 
 Si más adelante cambia la versión de una carpeta, Blizzard retira lo que impediría abrirla y lo vuelve a poner cuando se pueda. Hágalo con Blizzard abierto, junto al reloj. En los launchers que no indican la versión en la carpeta, Blizzard la sabe después de abrir el juego una vez: si el primer intento falla por el mod, espere unos segundos y ábralo otra vez.
 
@@ -49,6 +49,26 @@ Aquí están todos los estados que ha guardado. De cada uno puede:
 
 Un Minecraft abierto con el mod carga al momento lo que le pida desde la aplicación. Antes de cargar algo, lo que no estuviera guardado queda en **Automáticos**.
 
+## Packs
+
+Los resource packs `.zip` de todas las carpetas activadas están en todas ellas. Añada uno en cualquier Minecraft, o arrástrelo a esta sección.
+
+- Un pack nuevo llega aunque el juego esté abierto. Lo que cambie, renombre o elimine espera a que se cierre.
+- Si borra uno en una carpeta, desaparece de las demás. Queda 30 días en **Eliminados**, donde puede recuperarlo.
+- Dos packs distintos con el mismo nombre se conservan: el segundo pasa a llamarse `Nombre (2).zip`.
+- Cada Minecraft conserva los que tiene activados y su orden. En la lista se ve en qué carpetas está activo cada uno.
+- En el mismo disco no ocupan espacio de más. En otro disco se copian.
+- Los packs sin comprimir, que son una carpeta, no se comparten.
+
+## Servidores
+
+La lista de Multijugador es la misma en todas las carpetas activadas. Puede cambiarla aquí o en cualquier Minecraft: nombre, dirección, orden y si acepta su resource pack.
+
+- Con el mod, la lista se actualiza al entrar en Multijugador o al pulsar **Actualizar**. En las demás versiones, al cerrar el juego.
+- Lo que elimine queda 30 días en **Eliminados**.
+- Los servidores de **Conexión directa** no se comparten.
+- Con el teclado: flechas para moverse, `Alt` con las flechas para cambiar el orden, `Intro` para editar y `Supr` para eliminar.
+
 ## Capturas
 
 Las capturas de todas las carpetas activadas aparecen aquí en cuanto las hace, también las que ya tenía. Pulse una para verla en grande, copiarla o abrir su carpeta.
@@ -62,7 +82,7 @@ Las capturas de todas las carpetas activadas aparecen aquí en cuanto las hace, 
 
 Quite antes las carpetas, para que Blizzard retire el mod de cada una. Después desinstálelo desde la configuración de Windows.
 
-Sus opciones guardadas y sus capturas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
+Sus opciones guardadas, servidores, resource packs y capturas no se borran. Están en `%APPDATA%\Blizzard`, junto con las copias de seguridad en `backups`.
 
 ## Compilar
 
